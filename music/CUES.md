@@ -8,12 +8,12 @@ with `audio.playMusic(theme, intensity)`, and `intensity` (boss stages) fades th
 | Cue | Plays on | Key / mode | BPM | Bars (loop) | Style | Mood and base layer | Boss layer adds |
 |---|---|---|---|---|---|---|---|
 | `menu` | title, class select, victory | D minor | 72 | 32 (5–32) | ambient | Embers of a dead kingdom: sparse piano-like lead, wide pad, no drums. A 4-bar intro, then the main motif. | — (no boss) |
-| `map` | map between battles, rewards | E major (pentatonic tune) | 78 | 32 (1–32) | orchestral | Hopeful travelling music: rising arpeggio, warm strings, light frame drum | — |
+| `map` | map between battles, rewards | E minor | 66 | 32 (1–32) | orchestral | A lonely road through ruins: low bowed-string ostinato, organ-like pad, a distant tolling bell lead (high, sparse), a muffled low tom on beat 1 every other bar. | — (no boss) |
 | `ashen` — The Ashen Reach | realm 1 | D minor | 96 | 48 (1–48) | cinematic | Smouldering and driving: saw pad, pulsing bass, steady kick, a falling ember motif | Toms and hits on each beat, low brass stabs, the motif doubled an octave up — The Molten Warden |
-| `whisper` — The Whisperwood | realm 2 | A Dorian | 84 | 48 | ambient | The forest is listening: plucked arpeggio, breathy lead, soft hand percussion, uneasy space | A hissing shaker pulse, a low drone, a darting counter-line — The Pale Stag |
-| `frost` — The Frostveil Peaks | realm 3 | E minor | 90 | 48 | cinematic | Silence carved in ice: bell-like arpeggio, glassy pad, a motif that descends from high E, sparse drums | Driving 8th-note strings, timpani rolls, a choir-like pad — The Winter's Herald |
-| `sanctum` — The Sunken Sanctum | realm 4 | C# harmonic minor | 76 | 48 | orchestral | What the tide kept: a slow, sea-swell hymn with organ-like chords and a deep slow bass | Low brass in harmonic minor, an insistent hand drum, a high wailing line — The Leviathan Eye |
-| `throne` — The Ember Throne | realm 5, final boss | C Phrygian | 118 | 64 | cinematic | The last light before the dark: urgent, square-ish lead, galloping bass, full kit, the ♭2 (D♭) everywhere | Everything doubled: crash accents, a brass octave line, double-time hats — the Ashen King |
+| `whisper` — The Whisperwood | realm 2 | A minor | 72 | 48 (1–48) | ambient | The forest is listening: slow plucked arpeggio in the low-mid register, breathy choir-like pad, a hesitant lead with long rests, a faint rim/low-tom heartbeat. | The Pale Stag: a heavier low-tom/kick pulse, a low drone/organ pedal, a darting counter-line above the lead. |
+| `frost` — The Frostveil Peaks | realm 3 | E minor | 76 | 48 (1–48) | cinematic | Silence carved in ice: bell-like arpeggio, glassy pad, a motif descending from high E, timpani-like low tom on bar downbeats only. | The Winter's Herald: driving 8th-note low strings, timpani/tom rolls, a choir-like pad an octave up. |
+| `sanctum` — The Sunken Sanctum | realm 4 | C# harmonic minor | 60 | 48 (1–48) | orchestral | What the tide kept: a slow drowned hymn in organ-like four-part chords, a deep slow bass on a chromatic lament line, a solemn lead. | The Leviathan Eye: low brass stabs in harmonic minor, an insistent low hand drum, a high wailing line. |
+| `throne` — The Ember Throne | realm 5, final boss | C Phrygian | 96 | 64 (1–64) | cinematic | The last light before the dark: a gothic organ ostinato, a tolling bell on each bar, a choir pad, a heavy half-time kick/tom pattern, a stern lead with the ♭2 (Db) everywhere. | The Ashen King: crash/timpani accents, a brass octave line, a double-time low-tom drive, the lead doubled an octave up. |
 
 ## Rules for every song
 
@@ -28,7 +28,7 @@ with `audio.playMusic(theme, intensity)`, and `intensity` (boss stages) fades th
 ## Order
 
 1. `menu` and `ashen` first (first thing a player hears; first boss layer). Listen in game, write notes, revise.
-2. Then `map`, `whisper`, `frost`, `sanctum`, `throne` in the voice that was approved.
+2. Then `map`, `whisper`, `frost`, `sanctum`, `throne` in a darker, gothic version of the approved voice.
 3. Wire each into `THEME_SONGS` in `src/music.ts` as it lands.
 4. Later: victory/defeat stingers.
 

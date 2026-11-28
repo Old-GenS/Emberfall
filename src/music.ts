@@ -1,17 +1,21 @@
 import type { ThemeId } from './audio';
-import placeholder from '../music/placeholder.song?raw';
 import menu from '../music/menu.song?raw';
+import map from '../music/map.song?raw';
 import ashen from '../music/ashen.song?raw';
+import whisper from '../music/whisper.song?raw';
+import frost from '../music/frost.song?raw';
+import sanctum from '../music/sanctum.song?raw';
+import throne from '../music/throne.song?raw';
 
 /** Song text for each theme. Replace a theme's entry when its real song lands. */
 export const THEME_SONGS: Record<ThemeId, string> = {
   menu: menu,
-  map: placeholder,
+  map: map,
   ashen: ashen,
-  whisper: placeholder,
-  frost: placeholder,
-  sanctum: placeholder,
-  throne: placeholder,
+  whisper: whisper,
+  frost: frost,
+  sanctum: sanctum,
+  throne: throne,
 };
 
 /** Loop range per theme; themes not listed loop all numbered bars. */
