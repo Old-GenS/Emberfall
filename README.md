@@ -21,7 +21,7 @@ Requires Node 20+. Click once anywhere and the music begins (browser autoplay ru
 
 ## Music (Toneweft, experimental)
 
-Add `?toneweft` to the URL to hear music from the [Toneweft](https://github.com/Old-GenS/toneweft) engine instead of the built-in sequencer; without it the game plays and sounds exactly as before. Songs live in `music/` as one looping `.song` per theme, with boss parts on the `boss` layer. Check songs with `npx toneweft check music` and `npx toneweft balance music/<file>`, audition them with `npx toneweft audition music --host`, or test the wired-in path with `npm run check:music`. The dependency is pinned to a Toneweft commit in `package.json`; the agent skill for writing songs is in `.claude/skills/toneweft/` and the plan for the songs is `music/CUES.md`.
+Music comes from the [Toneweft](https://github.com/Old-GenS/toneweft) engine. Songs live in `music/` as one looping `.song` per theme, with boss parts on the `boss` layer; themes without a written song yet play `music/placeholder.song`. Check songs with `npx toneweft check music` and `npx toneweft balance music/<file>`, audition them with `npx toneweft audition music --host`, or test the wired-in path with `npm run check:music`. The dependency is pinned to a Toneweft commit in `package.json`; the agent skill for writing songs is in `.claude/skills/toneweft/` and the plan for the songs is `music/CUES.md`.
 
 ## How it plays
 

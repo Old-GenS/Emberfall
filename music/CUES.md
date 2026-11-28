@@ -27,11 +27,10 @@ with `audio.playMusic(theme, intensity)`, and `intensity` (boss stages) fades th
 
 ## Order
 
-1. `menu` and `ashen` first (first thing a player hears; first boss layer). Listen in game with
-   `?toneweft`, write notes, revise.
+1. `menu` and `ashen` first (first thing a player hears; first boss layer). Listen in game, write notes, revise.
 2. Then `map`, `whisper`, `frost`, `sanctum`, `throne` in the voice that was approved.
 3. Wire each into `THEME_SONGS` in `src/music.ts` as it lands.
-4. Later: victory/defeat stingers, turning `USE_TONEWEFT` on by default, removing the old sequencer.
+4. Later: victory/defeat stingers.
 
 ## Tools
 

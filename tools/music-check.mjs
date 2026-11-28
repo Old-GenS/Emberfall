@@ -159,7 +159,7 @@ async function main() {
       }
     };
 
-    const toneweftPage = await openAudioPage(`${base}?toneweft&audiodebug`);
+    const toneweftPage = await openAudioPage(`${base}?audiodebug`);
 
     await run('engine', async () => {
       const info = await toneweftPage.evaluate(() => {
@@ -184,9 +184,30 @@ async function main() {
       const rms = await toneweftPage.evaluate(measureRms, 1);
       assert(state.playing === true, 'a.tw.playing is not true');
       assert(state.loop !== null, 'a.tw.loop is null');
-      assert(state.timer === null, 'the old scheduler timer is running');
+      assert(state.loop.fromBar === 1, `a.tw.loop.fromBar was ${state.loop.fromBar}`);
+      assert(state.loop.toBar === 48, `a.tw.loop.toBar was ${state.loop.toBar}`);
       assert(rms > 0.001, `RMS over 1 s was ${rms}`);
       return { playing: state.playing, loop: state.loop, rms, timer: state.timer };
+    });
+
+    await run('menu', async () => {
+      await toneweftPage.evaluate(() => window.__emberfallAudio.playMusic('menu'));
+      await toneweftPage.waitForTimeout(1500);
+      const state = await toneweftPage.evaluate(() => {
+        const a = window.__emberfallAudio;
+        return {
+          theme: a.twTheme,
+          playing: a.tw.playing,
+          loop: a.tw.loop,
+        };
+      });
+      const rms = await toneweftPage.evaluate(measureRms, 1);
+      assert(state.theme === 'menu', `a.twTheme was ${String(state.theme)}`);
+      assert(state.playing === true, 'a.tw.playing is not true');
+      assert(state.loop.fromBar === 5, `a.tw.loop.fromBar was ${state.loop.fromBar}`);
+      assert(state.loop.toBar === 32, `a.tw.loop.toBar was ${state.loop.toBar}`);
+      assert(rms > 0.001, `RMS over 1 s was ${rms}`);
+      return { theme: state.theme, playing: state.playing, loop: state.loop, rms };
     });
 
     await run('boss', async () => {
@@ -230,33 +251,14 @@ async function main() {
       return { playing };
     });
 
-    let oldPage = null;
-
-    await run('level', async () => {
-      await toneweftPage.evaluate(() => window.__emberfallAudio.playMusic('ashen'));
-      await toneweftPage.waitForTimeout(1000);
-      const toneweftRms = await toneweftPage.evaluate(measureRms, 3);
-
-      // Close the Toneweft page so the flag-off page is the only tab and its timers stay
-      // unthrottled while the old sequencer is measured.
-      await toneweftPage.close();
-      oldPage = await openAudioPage(`${base}?audiodebug`);
-      await oldPage.evaluate(() => window.__emberfallAudio.playMusic('ashen'));
-      await oldPage.waitForTimeout(1000);
-      const oldRms = await oldPage.evaluate(measureRms, 3);
-
-      const ratioDb = 20 * Math.log10(toneweftRms / oldRms);
-      return { toneweftRms, oldRms, ratioDb };
-    });
-
-    await run('flag-off', async () => {
-      const state = await oldPage.evaluate(() => {
+    await run('no-sequencer', async () => {
+      const state = await toneweftPage.evaluate(() => {
         const a = window.__emberfallAudio;
-        return { toneweft: a.tw, timer: a.timer };
+        return { timer: a.timer, step: a.step };
       });
-      assert(state.toneweft === null, 'a.tw is not null with the flag off');
-      assert(state.timer !== null, 'the old scheduler is not running with the flag off');
-      return { toneweft: state.toneweft, timer: state.timer !== null };
+      assert(state.timer === undefined, 'a.timer is defined');
+      assert(state.step === undefined, 'a.step is defined');
+      return state;
     });
 
     if (pageErrors.length) console.log(JSON.stringify({ pageErrors }));
