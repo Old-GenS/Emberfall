@@ -2,7 +2,7 @@
    No samples, no external files. Each realm has its own scale, tempo and motif. */
 
 import { Engine, parseSong, type Song } from 'toneweft';
-import { USE_TONEWEFT, THEME_SONGS } from './music';
+import { USE_TONEWEFT, THEME_SONGS, THEME_LOOPS } from './music';
 
 type ThemeId = 'menu' | 'map' | 'ashen' | 'whisper' | 'frost' | 'sanctum' | 'throne';
 
@@ -235,7 +235,12 @@ class AudioEngine {
       }
       tw.load(song);
       const numbered = song.bars.filter((bar) => bar.number >= 1);
-      tw.setLoop({ fromBar: numbered[0].number, toBar: numbered[numbered.length - 1].number });
+      tw.setLoop(
+        THEME_LOOPS[theme] ?? {
+          fromBar: numbered[0].number,
+          toBar: numbered[numbered.length - 1].number,
+        },
+      );
       tw.setLayerVolume('boss', intensity ? 1 : 0);
       tw.play();
       this.twTheme = theme;

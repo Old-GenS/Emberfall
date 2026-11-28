@@ -2,8 +2,8 @@
 
 This folder holds Emberfall's songs in Toneweft's text `.song` format. Each theme gets one
 `.song` file (`menu`, `map`, `ashen`, `whisper`, `frost`, `sanctum`, `throne`), written to loop,
-with any boss-only parts on tracks marked `layer=boss`. Until the real songs are written, every
-theme uses `placeholder.song`.
+with any boss-only parts on tracks marked `layer=boss`. `menu` and `ashen` are written; the other
+five themes still use `placeholder.song`.
 
 ## Commands
 
