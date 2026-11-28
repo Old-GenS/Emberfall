@@ -4,7 +4,7 @@ A handcrafted, single-page browser RPG and auto-battler. Choose one of four hero
 
 **Play:** once the included GitHub Pages workflow finishes, the game is live at **https://old-gens.github.io/Emberfall/**.
 
-Everything you see and hear is original. Painted unit art, combat effects, realm backdrops and hero portraits ship in `public/assets/`, over procedural canvas layers and code-drawn vector fallbacks. The soundtrack and every sound effect are synthesized live with the Web Audio API. If the painted art is absent or fails to load, the game falls back to its code-drawn units and runs fully procedurally.
+Everything you see and hear is original. Painted unit art, combat effects, realm backdrops and hero portraits ship in `public/assets/`, over procedural canvas layers and code-drawn vector fallbacks. The soundtrack and every sound effect are synthesized live with the Web Audio API from plain-text scores (`music/*.song`, `sfx/emberfall.sfx`). If the painted art is absent or fails to load, the game falls back to its code-drawn units and runs fully procedurally.
 
 ## Quick start
 
@@ -19,9 +19,11 @@ npm run balance  # the balance report: tiers × classes, per-stage tables, sweep
 
 Requires Node 20+. Click once anywhere and the music begins (browser autoplay rules).
 
-## Music (Toneweft, experimental)
+## Music and sound effects (Toneweft)
 
 Music comes from the [Toneweft](https://github.com/Old-GenS/toneweft) engine. Songs live in `music/` as one looping `.song` per theme, with boss parts on the `boss` layer; themes without a written song yet play `music/placeholder.song`. Check songs with `npx toneweft check music` and `npx toneweft balance music/<file>`, audition them with `npx toneweft audition music --host`, or test the wired-in path with `npm run check:music`. The dependency is pinned to a Toneweft commit in `package.json`; the agent skill for writing songs is in `.claude/skills/toneweft/` and the plan for the songs is `music/CUES.md`.
+
+Sound effects are the named sounds in `sfx/emberfall.sfx`, played with Toneweft's `Sfx` player on the game's SFX bus and reverb send (`audio.sfx('hit')`). Check them with `npx toneweft check sfx` and `npx toneweft sfx sfx/emberfall.sfx` (peak, loudness and an 8-hit repeat test), or try them on the audition page with `npx toneweft audition sfx --host`.
 
 ## How it plays
 
@@ -53,10 +55,10 @@ Music comes from the [Toneweft](https://github.com/Old-GenS/toneweft) engine. So
 
 ## Tech
 
-- TypeScript + Vite, with Toneweft as the one (experimental, opt-in) runtime dependency.
+- TypeScript + Vite, with Toneweft (music and sound effects) as the one runtime dependency.
 - Canvas 2D renderer: painted unit sprites over procedural parallax backgrounds, with code-drawn vector fallbacks, particles and floating combat text.
 - Web fonts bundled locally (Cinzel, Cormorant Garamond, Inter) — no external font CDN.
-- Web Audio synthesis: five original generative tracks (one per realm) plus a title/map theme, with reverb, pads, plucked arps, leads and drums; all SFX are synthesized too.
+- Web Audio synthesis through Toneweft: one looping song per theme in `music/` with a boss layer, and every sound effect in `sfx/emberfall.sfx`; nothing is a recorded audio file.
 - DOM/CSS UI for menus, map, loadout and results.
 - `src/balance.ts` holds every tunable number; `tools/balance/` is a headless harness that plays the real game on seeded dice (see `docs/balance.md`).
 - `localStorage` save file, no backend.
@@ -71,11 +73,14 @@ src/
   data.ts       classes, abilities, boons, enemies, realms
   balance.ts    every tunable number (scaling, XP, ultimate charge, Rally, enrage)
   art.ts        procedural canvas art, SVG portraits/emblems
-  audio.ts      Web Audio music sequencer and SFX
+  audio.ts      audio buses, Toneweft music engine and sound effects
+  music.ts      theme → song text and loop ranges
   state.ts      save data, XP/levels, boon rolls
   ui.ts         screen templates and icon set
   sprites/      painted art loading, registration and fallbacks
   style.css     visual design
+music/         Toneweft songs (.song), cue sheet
+sfx/           Toneweft sound effects (emberfall.sfx)
 public/assets/  ships with the game: units, fx, realms, portraits, fonts, ui
 tools/balance/  seeded headless harness over the real engine: tiers, targets, tables, sweeps
 tools/units/    art pipeline: background removal, trim, foot anchor, WEBP + manifest

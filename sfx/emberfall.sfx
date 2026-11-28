@@ -1,0 +1,117 @@
+# Emberfall sound effects, played with Toneweft's Sfx (src/audio.ts). Ported one-for-one from the
+# old sfxTone/sfxNoise code: tones send 0.25 to the game reverb, noise stays dry.
+# Format: node_modules/toneweft/docs/sfx-format.md
+
+# Combat
+sfx hit
+  noise bandpass 900>450 dur=0.1 vol=0.16
+  tone triangle 160>80 dur=0.1 vol=0.16 verb=0.25
+  vary pitch=6 vol=10
+  limit voices=4 gap=0.03
+
+sfx crit
+  noise bandpass 1200>480 dur=0.16 vol=0.24
+  tone square 220>77 dur=0.18 vol=0.2 verb=0.25
+  tone triangle 110>55 dur=0.22 vol=0.18 verb=0.25
+  vary pitch=5 vol=8
+  limit voices=3 gap=0.04
+
+sfx slash
+  noise highpass 2600>780 dur=0.14 vol=0.14
+  vary pitch=8 vol=10
+  limit voices=4 gap=0.03
+
+sfx fire
+  noise lowpass 700>1540 dur=0.5 vol=0.18
+  tone sawtooth 140>224 dur=0.4 vol=0.08 verb=0.25
+  vary pitch=5 vol=8
+  limit voices=3 gap=0.05
+
+sfx ice
+  tone sine 1200>600 dur=0.25 vol=0.08 verb=0.25
+  tone sine 1800>1080 dur=0.2 vol=0.05 at=0.04 verb=0.25
+  vary pitch=4 vol=8
+  limit voices=3 gap=0.05
+
+sfx heal
+  tone sine 523>601.45 dur=0.35 vol=0.08 verb=0.25
+  tone sine 659>757.85 dur=0.35 vol=0.08 at=0.06 verb=0.25
+  tone sine 784>901.6 dur=0.35 vol=0.08 at=0.12 verb=0.25
+  limit voices=2 gap=0.08
+
+sfx shield
+  tone triangle 320>448 dur=0.35 vol=0.12 verb=0.25
+  noise highpass 3200 dur=0.2 vol=0.1
+  limit voices=2 gap=0.08
+
+sfx dodge
+  noise highpass 2400>960 dur=0.16 vol=0.12
+  vary pitch=8 vol=10
+  limit voices=3 gap=0.04
+
+sfx death
+  tone sawtooth 180>54 dur=0.6 vol=0.14 verb=0.25
+  noise lowpass 800>320 dur=0.5 vol=0.12
+  vary pitch=5
+  limit voices=3 gap=0.06
+
+sfx cast
+  tone triangle 440>660 dur=0.22 vol=0.06 verb=0.25
+  vary pitch=4 vol=8
+  limit voices=3 gap=0.04
+
+sfx ult
+  tone sawtooth 110>330 dur=0.8 vol=0.18 verb=0.25
+  tone triangle 330>660 dur=0.9 vol=0.08 at=0.05 verb=0.25
+  noise lowpass 500>1500 dur=0.9 vol=0.2
+  limit voices=1
+
+sfx summon
+  tone sine 300>660 dur=0.4 vol=0.1 verb=0.25
+  tone triangle 450>810 dur=0.3 vol=0.06 at=0.1 verb=0.25
+  limit voices=2 gap=0.1
+
+sfx boss
+  tone sawtooth 70>56 dur=1.2 vol=0.2 verb=0.25
+  tone triangle 140>126 dur=1.0 vol=0.1 at=0.1 verb=0.25
+  noise lowpass 300>150 dur=1.0 vol=0.15
+  limit voices=1
+
+# Stingers
+sfx victory
+  tone triangle 523 dur=0.6 vol=0.11 verb=0.25
+  tone triangle 659 dur=0.6 vol=0.11 at=0.12 verb=0.25
+  tone triangle 784 dur=0.6 vol=0.11 at=0.24 verb=0.25
+  tone triangle 1047 dur=0.6 vol=0.11 at=0.36 verb=0.25
+  limit voices=1
+
+sfx defeat
+  tone sine 392>372.4 dur=0.5 vol=0.1 verb=0.25
+  tone sine 330>313.5 dur=0.5 vol=0.1 at=0.16 verb=0.25
+  tone sine 262>248.9 dur=0.5 vol=0.1 at=0.32 verb=0.25
+  tone sine 196>186.2 dur=0.5 vol=0.1 at=0.48 verb=0.25
+  limit voices=1
+
+sfx levelup
+  tone sine 523>533.46 dur=0.4 vol=0.09 verb=0.25
+  tone sine 659>672.18 dur=0.4 vol=0.09 at=0.08 verb=0.25
+  tone sine 784>799.68 dur=0.4 vol=0.09 at=0.16 verb=0.25
+  tone sine 1047>1067.94 dur=0.4 vol=0.09 at=0.24 verb=0.25
+  tone sine 1319>1345.38 dur=0.4 vol=0.09 at=0.32 verb=0.25
+  limit voices=1
+
+# Interface
+sfx click
+  tone triangle 700>630 dur=0.06 vol=0.06 verb=0.25
+  vary pitch=3
+  limit voices=2 gap=0.03
+
+sfx back
+  tone triangle 400>280 dur=0.08 vol=0.05 verb=0.25
+  vary pitch=3
+  limit voices=2 gap=0.03
+
+sfx select
+  tone triangle 523>627.6 dur=0.15 vol=0.08 verb=0.25
+  tone sine 784>862.4 dur=0.25 vol=0.07 at=0.07 verb=0.25
+  limit voices=2 gap=0.03

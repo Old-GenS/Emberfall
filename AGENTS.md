@@ -1,14 +1,19 @@
 # Emberfall: notes for coding agents
 
-## Music (Toneweft)
+## Music and sound effects (Toneweft)
 
 Music comes from `music/*.song` via the Toneweft engine; there is no other music path. Check new songs with
 `npx toneweft check music` and `npx toneweft balance music/<file>`, and run
 `npm run check:music` after audio changes. Do not edit `node_modules/toneweft`; upgrade by
 changing the pinned commit in `package.json`.
 
+Sound effects are the named sounds in `sfx/emberfall.sfx`, played by Toneweft's `Sfx` on
+`sfxBus` with a send to the game reverb; `audio.sfx(name)` ignores unknown names, so add a sound
+there before calling it. Check with `npx toneweft check sfx` and
+`npx toneweft sfx sfx/emberfall.sfx` (no `clip`/`spam-clip` flags).
+
 The `toneweft` skill in `.claude/skills/toneweft/` is copied from `node_modules/toneweft/skills/`;
-re-copy it after changing the pinned commit. Composing plan: `music/CUES.md`.
+re-copy it after changing the pinned commit. Composing plan: `music/CUES.md`; sound-effect guide: `.claude/skills/toneweft/references/sfx.md`.
 
 ## Balance tuning handoffs (dsh)
 

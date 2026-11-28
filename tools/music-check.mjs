@@ -251,6 +251,29 @@ async function main() {
       return { playing };
     });
 
+    await run('sfx', async () => {
+      const state = await toneweftPage.evaluate(async () => {
+        const a = window.__emberfallAudio;
+        const analyser = a.ctx.createAnalyser();
+        analyser.fftSize = 2048;
+        a.sfxBus.connect(analyser);
+        const buffer = new Float32Array(analyser.fftSize);
+        let max = 0;
+        a.sfx('crit');
+        const end = performance.now() + 300;
+        while (performance.now() < end) {
+          analyser.getFloatTimeDomainData(buffer);
+          for (let i = 0; i < buffer.length; i++) max = Math.max(max, Math.abs(buffer[i]));
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        a.sfxBus.disconnect(analyser);
+        return { sounds: a.fx ? a.fx.names.length : 0, peak: max };
+      });
+      assert(state.sounds === 19, `a.fx has ${state.sounds} sounds`);
+      assert(state.peak > 0.01, `sfx bus peak after crit was ${state.peak}`);
+      return state;
+    });
+
     await run('no-sequencer', async () => {
       const state = await toneweftPage.evaluate(() => {
         const a = window.__emberfallAudio;
