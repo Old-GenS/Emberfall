@@ -14,6 +14,7 @@
     "check:pwa": "npm run build && node tools/pwa-check.mjs",
     "check:hover": "npm run build && node tools/hovercard-check.mjs",
     "check:fx": "npm run build && node tools/battle-fx-check.mjs",
+    "check:perf": "npm run build && node tools/battle-perf.mjs",
     "check:guard": "npm run build && node tools/guard-check.mjs",
     "check:music": "npm run build && node tools/music-check.mjs",
     "check:run": "esbuild tools/run-check.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/run-check/run-check.mjs --log-level=warning && node node_modules/.cache/run-check/run-check.mjs",

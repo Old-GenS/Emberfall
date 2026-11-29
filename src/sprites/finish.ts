@@ -11,6 +11,7 @@ interface UidCache {
   canvas: HTMLCanvasElement;
   mask: HTMLCanvasElement;
   rim: HTMLCanvasElement;
+  shadow: HTMLCanvasElement;
   key: string;
   k: number;
 }
@@ -211,13 +212,15 @@ export function drawFinishedUnit(ctx: CanvasRenderingContext2D, u: Unit, time: n
   }
 
   const m = ctx.getTransform();
-  const k = Math.min(2.5, Math.hypot(m.a, m.b)) || 1;
-  const a = u.anim;
+  const k = Math.min(2, Math.hypot(m.a, m.b)) || 1;
   const painted = hasPaintedArt(u);
-  const key = [u.uid, time, u.alive ? 1 : 0, a.attack, a.hit, a.heal, a.spawn, a.cast, painted ? 1 : 0].join('|');
+  const frame = Math.floor(time * 30);
+  const key = [u.uid, frame, u.alive ? 1 : 0, painted ? 1 : 0].join('|');
 
   const w = Math.max(1, Math.ceil(360 * k));
   const h = Math.max(1, Math.ceil(380 * k));
+  const sw = Math.max(1, Math.ceil(w / 4));
+  const sh = Math.max(1, Math.ceil(h / 4));
 
   let entry = cache.get(u.uid);
   if (!entry || entry.canvas.width !== w || entry.canvas.height !== h) {
@@ -225,6 +228,7 @@ export function drawFinishedUnit(ctx: CanvasRenderingContext2D, u: Unit, time: n
       canvas: makeCanvas(w, h),
       mask: makeCanvas(w, h),
       rim: makeCanvas(w, h),
+      shadow: makeCanvas(sw, sh),
       key: '',
       k,
     };
@@ -235,8 +239,21 @@ export function drawFinishedUnit(ctx: CanvasRenderingContext2D, u: Unit, time: n
     const off = entry.canvas.getContext('2d');
     const mask = entry.mask.getContext('2d');
     const rim = entry.rim.getContext('2d');
-    if (off && mask && rim) {
+    const shadow = entry.shadow.getContext('2d');
+    if (off && mask && rim && shadow) {
       paintFinish(off, mask, rim, u, time, light, k, w, h, painted);
+      /* A cheap soft drop shadow: the sprite's alpha, downscaled and tinted once per repaint.
+       * Bilinear downscale + upscale gives the blur that used to be re-computed every frame. */
+      shadow.setTransform(1, 0, 0, 1, 0, 0);
+      shadow.globalCompositeOperation = 'source-over';
+      shadow.globalAlpha = 1;
+      shadow.filter = 'none';
+      shadow.clearRect(0, 0, sw, sh);
+      shadow.drawImage(entry.mask, 0, 0, sw, sh);
+      shadow.globalCompositeOperation = 'source-in';
+      shadow.fillStyle = 'rgba(4,2,8,0.6)';
+      shadow.fillRect(0, 0, sw, sh);
+      shadow.globalCompositeOperation = 'source-over';
       entry.key = key;
       entry.k = k;
     }
@@ -245,10 +262,7 @@ export function drawFinishedUnit(ctx: CanvasRenderingContext2D, u: Unit, time: n
   /* Draw the finished sprite back in the caller's local space, keeping the
    * caller's filter and globalAlpha intact. */
   ctx.save();
-  ctx.shadowColor = 'rgba(4,2,8,0.6)';
-  ctx.shadowBlur = 5 * k;
-  ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 0;
+  ctx.drawImage(entry.shadow, -183, -343, 366, 386);
   ctx.drawImage(entry.canvas, -180, -340, 360, 380);
   ctx.restore();
 }
