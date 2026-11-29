@@ -28,7 +28,7 @@ export const THEME_LOOPS: Partial<Record<ThemeId, { fromBar: number; toBar: numb
 export const THEME_GAIN_DB: Record<ThemeId, number> = {
   menu: -3.5,
   map: 4,
-  ashen: -9.5,
+  ashen: -5,
   whisper: 0,
   frost: 1,
   sanctum: 0.5,
