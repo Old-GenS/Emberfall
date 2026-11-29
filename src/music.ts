@@ -24,13 +24,13 @@ export const THEME_LOOPS: Partial<Record<ThemeId, { fromBar: number; toBar: numb
   ashen: { fromBar: 1, toBar: 48 },
 };
 
-/** Gain in dB per theme so every song's base layer sits at the same loudness (target −41 dB, see tools/music-check.mjs). */
+/** Gain in dB per theme so every song's base layer has the same perceived loudness (K-weighted, gated; target LEVEL_TARGET_LUFS in tools/music-check.mjs). */
 export const THEME_GAIN_DB: Record<ThemeId, number> = {
-  menu: 3,
-  map: 10,
-  ashen: -4,
-  whisper: 6,
-  frost: 7.5,
-  sanctum: 6,
-  throne: -0.5,
+  menu: -3.5,
+  map: 4,
+  ashen: -9.5,
+  whisper: 0,
+  frost: 1,
+  sanctum: 0.5,
+  throne: -6,
 };

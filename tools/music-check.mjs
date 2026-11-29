@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gatedLoudness } from './gated-loudness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -25,6 +26,8 @@ const MIME = {
   '.woff': 'font/woff',
   '.map': 'application/json; charset=utf-8',
 };
+
+const LEVEL_TARGET_LUFS = -43.5;
 
 const exists = (p) => {
   try {
@@ -97,33 +100,60 @@ async function measureRms(seconds) {
   return max;
 }
 
-// Runs in the page. Connects an analyser to the music bus, reads it every 40 ms across the
-// requested span, accumulates the mean of squared samples of each read, and returns
-// 10 * log10(mean of those means) in dB.
-async function measureAvgDb(seconds) {
+// Runs in the page. Taps the music bus through BS.1770 K-weighting (high-shelf then high-pass),
+// captures the K-weighted stereo sum for the requested span, and returns gated LUFS.
+async function measureLufs({ seconds, src }) {
+  const gated = new Function('return ' + src)();
   const a = window.__emberfallAudio;
   const ctx = a.ctx;
-  const analyser = ctx.createAnalyser();
-  analyser.fftSize = 2048;
-  a.musicBus.connect(analyser);
-  const buffer = new Float32Array(analyser.fftSize);
-  let sumOfMeans = 0;
-  let reads = 0;
-  const end = performance.now() + seconds * 1000;
-  try {
-    while (performance.now() < end) {
-      analyser.getFloatTimeDomainData(buffer);
-      let sum = 0;
-      for (let i = 0; i < buffer.length; i++) sum += buffer[i] * buffer[i];
-      sumOfMeans += sum / buffer.length;
-      reads++;
-      await new Promise((resolve) => setTimeout(resolve, 40));
+  const shelf = ctx.createBiquadFilter();
+  shelf.type = 'highshelf';
+  shelf.frequency.value = 1681.97;
+  shelf.gain.value = 4.0;
+  const highpass = ctx.createBiquadFilter();
+  highpass.type = 'highpass';
+  highpass.frequency.value = 38.13;
+  highpass.Q.value = 0.5;
+  const tap = ctx.createScriptProcessor(4096, 2, 1);
+  const silent = ctx.createGain();
+  silent.gain.value = 0;
+  a.musicBus.connect(shelf);
+  shelf.connect(highpass);
+  highpass.connect(tap);
+  tap.connect(silent);
+  silent.connect(ctx.destination);
+  const chunks = [];
+  let done = false;
+  tap.onaudioprocess = (event) => {
+    if (done) return;
+    const L = event.inputBuffer.getChannelData(0);
+    const R = event.inputBuffer.numberOfChannels > 1 ? event.inputBuffer.getChannelData(1) : null;
+    const chunk = new Float32Array(L.length);
+    for (let i = 0; i < L.length; i++) {
+      chunk[i] = R ? Math.sqrt(L[i] * L[i] + R[i] * R[i]) : Math.abs(L[i]);
     }
+    chunks.push(chunk);
+  };
+  try {
+    await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
   } finally {
-    a.musicBus.disconnect(analyser);
+    done = true;
+    tap.onaudioprocess = null;
+    a.musicBus.disconnect(shelf);
+    shelf.disconnect();
+    highpass.disconnect();
+    tap.disconnect();
+    silent.disconnect();
   }
-  const meanOfMeans = sumOfMeans / reads;
-  return 10 * Math.log10(meanOfMeans);
+  let length = 0;
+  for (const chunk of chunks) length += chunk.length;
+  const data = new Float32Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    data.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return gated(data, 0, data.length, ctx.sampleRate);
 }
 
 async function main() {
@@ -315,16 +345,21 @@ async function main() {
           a.playMusic(t, false);
         }, theme);
         await toneweftPage.waitForTimeout(2500);
-        const db = await toneweftPage.evaluate(measureAvgDb, 20);
-        levels[theme] = Math.round(db * 10) / 10;
-        if (Math.abs(db - -41) > 2) {
-          outside.push(`${theme} measured ${db.toFixed(1)} dB (outside -41 ± 2 dB)`);
+        const lufs = await toneweftPage.evaluate(measureLufs, {
+          seconds: 20,
+          src: gatedLoudness.toString(),
+        });
+        levels[theme] = Math.round(lufs * 10) / 10;
+        if (Math.abs(lufs - LEVEL_TARGET_LUFS) > 2) {
+          outside.push(
+            `${theme} measured ${lufs.toFixed(1)} LUFS (outside ${LEVEL_TARGET_LUFS} ± 2 LUFS)`,
+          );
         }
       }
       if (outside.length) {
         throw new Error(`${outside.join('; ')}; levels ${JSON.stringify(levels)}`);
       }
-      return { target: -41, levels };
+      return { target: LEVEL_TARGET_LUFS, unit: 'LUFS', levels };
     });
 
     await run('no-sequencer', async () => {
