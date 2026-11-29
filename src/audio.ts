@@ -7,8 +7,8 @@ import sfxText from '../sfx/emberfall.sfx?raw';
 
 type ThemeId = 'menu' | 'map' | 'ashen' | 'whisper' | 'frost' | 'sanctum' | 'throne';
 
-// Music bus trim, set to the old sequencer's loudness.
-const TONEWEFT_TRIM = 0.92;
+// Music bus trim: puts the music (-38.5 LUFS, see tools/music-check.mjs) about 2 LU under the combat SFX.
+const TONEWEFT_TRIM = 1.64;
 
 class AudioEngine {
   ctx: AudioContext | null = null;

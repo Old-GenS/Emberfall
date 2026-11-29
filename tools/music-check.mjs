@@ -27,7 +27,7 @@ const MIME = {
   '.map': 'application/json; charset=utf-8',
 };
 
-const LEVEL_TARGET_LUFS = -43.5;
+const LEVEL_TARGET_LUFS = -38.5;
 
 const exists = (p) => {
   try {
