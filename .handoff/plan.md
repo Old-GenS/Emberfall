@@ -1,106 +1,70 @@
 ## Goal
 
-Level the music themes by **perceived** loudness instead of plain RMS. Replace the `levels`
-check's measurement in `tools/music-check.mjs` with BS.1770-style **K-weighted, gated** loudness
-(LUFS-style), the same method drumline-radio uses, then re-derive `THEME_GAIN_DB` in
-`src/music.ts` so every theme's base layer sits at one LUFS target. Plain RMS counted the silence
-between notes, so sparse songs (`map`, `menu`, the quiet realms) were over-boosted and bass-heavy
-busy songs (`ashen`) were over-cut. Song files are not edited.
+Redesign Emberfall's sound effects in `sfx/emberfall.sfx` so they fit the game's dark gothic music
+(D minor, organ, choir, tolling bells, low strings). Bright major-key arpeggios and chirpy rising
+sweeps become solemn, low, minor-key or bell-like sounds. Every sound keeps its name, its job and
+roughly its loudness, so the game's mix and code stay unchanged.
 
-**Measurement (use exactly this everywhere):**
-1. `audio.setMusicLevel(1)`, `audio.stopMusic()`, `audio.playMusic(theme, false)`, wait 2500 ms.
-2. In the page, tap `a.musicBus` through two `BiquadFilterNode`s in series (K-weighting):
-   `highshelf` with `frequency 1681.97`, `gain 4.0`; then `highpass` with `frequency 38.13`, `Q 0.5`.
-3. Feed the highpass into a `ScriptProcessorNode` (buffer 4096, 2 input channels, 1 output
-   channel) whose output goes to a `GainNode` with gain 0 connected to `ctx.destination` (so it
-   runs silently). For 20 s, for every sample `i` store `Math.sqrt(L[i]*L[i] + R[i]*R[i])`
-   (L/R = input channels 0/1; if the input has one channel, store `Math.abs(L[i])`) into one
-   growing `Float32Array` (or an array of chunk copies concatenated at the end).
-4. Disconnect every node added in 2–3, then return
-   `gatedLoudness(data, 0, data.length, ctx.sampleRate)` — the function below, injected into the
-   page by passing `gatedLoudness.toString()` as an argument and rebuilding it with
-   `new Function('return ' + src)()`.
-
-`gatedLoudness`, copied verbatim from drumline-radio `tools/browser/gated-loudness.mjs`; put it in
-a new file `tools/gated-loudness.mjs` exactly as below (keep the header comment):
-
-```js
-// BS.1770-4 gated loudness (LUFS-style) over a K-weighted signal, copied from drumline-radio
-// (tools/browser/gated-loudness.mjs). 400 ms blocks every 100 ms, a -70 LUFS absolute gate and a
-// 10 LU relative gate, so the silence between notes cannot pull a sparse song down. It is injected
-// into page code with its own toString(), so it must use only its arguments, Math and locals.
-//   gatedLoudness(data, from, to, rate) -> LUFS over data[from..to) (`to` exclusive)
-export function gatedLoudness(data, from, to, rate) {
-  const block = Math.round(0.4 * rate); // 400 ms
-  const step = Math.round(0.1 * rate); // 100 ms
-  const n = Math.max(0, to - from);
-  const zs = [];
-  if (n < block) {
-    // A range shorter than one block is measured as it is, as a single block.
-    let sq = 0;
-    for (let i = from; i < to; i += 1) sq += data[i] * data[i];
-    zs.push(sq / Math.max(1, n));
-  } else {
-    for (let s = from; s + block <= to; s += step) {
-      let sq = 0;
-      for (let i = s; i < s + block; i += 1) sq += data[i] * data[i];
-      zs.push(sq / block);
-    }
-  }
-  const loud = (z) => (z > 0 ? -0.691 + 10 * Math.log10(z) : -Infinity);
-  // Absolute gate: drop the blocks too quiet to hear at all (BS.1770's -70 LUFS gate).
-  const abs = zs.filter((z) => loud(z) > -70);
-  if (abs.length === 0) return -120;
-  // Relative gate: drop the blocks more than 10 dB under the absolute-gated mean, so silence
-  // between notes cannot pull the result down.
-  const meanAbs = abs.reduce((a, b) => a + b, 0) / abs.length;
-  const rel = -0.691 + 10 * Math.log10(meanAbs) - 10;
-  const kept = abs.filter((z) => loud(z) > rel);
-  if (kept.length === 0) return -120;
-  const mean = kept.reduce((a, b) => a + b, 0) / kept.length;
-  return -0.691 + 10 * Math.log10(mean);
-}
-```
+Gothic SFX palette: tolling bells (a sine at the note plus quieter inharmonic sine partials at
+×2.76 and ×5.4 with long `dur` and short attack), D-minor pitches (D, F, A, Bb, C, E; no F# except
+the final Picardy-third chord of `victory`), low registers, breathy/whispered noise (highpass noise
+with a slow `attack`), stone/metal impacts (bandpass noise with high `q`), more cathedral reverb on
+magic and stingers (`verb` 0.4–0.6), combat hits mostly dry (`verb` ≤ 0.25).
 
 ## Files to touch
 
-- `tools/gated-loudness.mjs` — new, content above
-- `tools/music-check.mjs` — new measurement in the `levels` check; target constant
-- `src/music.ts` — new `THEME_GAIN_DB` values and its doc comment
+- `sfx/emberfall.sfx`
 
 ## Steps
 
 1. Run `npm ci`.
-2. Create `tools/gated-loudness.mjs` with exactly the content above.
-3. `tools/music-check.mjs`:
-   - `import { gatedLoudness } from './gated-loudness.mjs';`
-   - Replace `measureAvgDb` with a page-side `measureLufs(seconds, src)` implementing steps 2–4 of
-     the Measurement. Delete `measureAvgDb` (nothing else may use it).
-   - Add `const LEVEL_TARGET_LUFS = <T>;` near the top (T from step 5; use `0` as a placeholder until then).
-   - In the `levels` check, measure each theme with
-     `toneweftPage.evaluate(measureLufs, ...)` passing `20` and `gatedLoudness.toString()` (one
-     argument object is fine, e.g. `{ seconds: 20, src }`), keep collecting every theme before
-     failing, fail any theme more than 2 LU from `LEVEL_TARGET_LUFS`, and return
-     `{ target: LEVEL_TARGET_LUFS, unit: 'LUFS', levels: { <theme>: <value rounded to 0.1> } }`.
-   - Change nothing else in the file.
-4. Set every `THEME_GAIN_DB` value in `src/music.ts` to `0` and run `npm run check:music` once
-   (the `levels` check fails; that is expected). Record each theme's LUFS from the error/levels output.
-5. Set `T = Math.round(median of the seven values * 2) / 2` (median of the seven, nearest 0.5) and
-   write it into `LEVEL_TARGET_LUFS`. For each theme set
-   `THEME_GAIN_DB[theme] = Math.round((T - measured) * 2) / 2`.
-6. Update the `THEME_GAIN_DB` doc comment to:
-   `/** Gain in dB per theme so every song's base layer has the same perceived loudness (K-weighted, gated; target LEVEL_TARGET_LUFS in tools/music-check.mjs). */`
-7. Run `npm run check:music`. If any theme is outside T ± 1, adjust only that theme's gain by
-   `(T - measured)` rounded to 0.5 and rerun, at most 3 more times.
-8. Run every Acceptance command.
+2. Read in full: `node_modules/toneweft/docs/sfx-format.md`,
+   `.claude/skills/toneweft/references/sfx.md`, and the current `sfx/emberfall.sfx`. Run
+   `npx toneweft sfx sfx/emberfall.sfx` once and save its table (the "before" loudness).
+3. Keep these sounds byte-for-byte unchanged: `hit`, `crit`, `slash`, `dodge`, `death`, `boss`,
+   `fire`, `ice`.
+4. Rewrite these sounds as specified (exact layer values are yours; the description, pitches and
+   length limits are not):
+   - `victory` — solemn triumph: a low bell toll on D3 (sine + ×2.76, ×5.4 partials), then
+     `notes triangle D4 F4 A4` rising (step about 0.14), resolving to a sustained D major chord
+     (D4 F#4 A4 D5) from about 0.5 s, `verb` ≈ 0.5. Length ≤ 1.6 s. `limit voices=1`.
+   - `defeat` — a falling minor line A3 F3 D3 (sine or triangle, slight downward `glide` ≈ 0.97),
+     under it a low D2 toll and a lowpass noise rumble, `verb` ≈ 0.5. Length ≤ 1.6 s. `limit voices=1`.
+   - `levelup` — a rising D-minor arpeggio D4 F4 A4 D5 (triangle, step about 0.08) with a bell
+     partial on the top note, top pitch ≤ 1200 Hz (except bell partials), `verb` ≈ 0.4.
+     Length ≤ 1.0 s. `limit voices=1`.
+   - `heal` — a soft choir-like open fifth D4 + A4 (sines, `attack` ≈ 0.08, slight upward glide
+     ≤ ×1.03) with a faint breathy highpass noise, `verb` ≈ 0.5. Length ≤ 0.6 s.
+   - `shield` — a low metallic ward: triangle around 180→220 Hz plus a short bandpass noise ring
+     (≈ 1800 Hz, `q` ≥ 6), `verb` ≈ 0.3. Length ≤ 0.4 s.
+   - `cast` — a dark whoosh: bandpass noise sweeping up (≈ 400→1200 Hz) plus a low triangle
+     A3→D4. Length ≤ 0.3 s.
+   - `summon` — a low rising drone (sawtooth D2→A2, ≈ 73→110 Hz) with a whispered highpass noise
+     (≈ 3000 Hz, slow `attack`), `verb` ≈ 0.5. Length ≤ 0.6 s.
+   - `ult` — keep the existing three layers and add a low bell toll on D2 at `at=0` (sine + ×2.76
+     partial). Length ≤ 1.0 s. `limit voices=1`.
+   - `select` — a low rising fourth D4→A4 (`notes triangle D4 A4`, short step). Length ≤ 0.25 s.
+   - `click` — a lower, woodier tick (triangle around 420→380 Hz). Length ≤ 0.06 s.
+   - `back` — a lower falling tick (triangle around 300→210 Hz). Length ≤ 0.08 s.
+   Keep each rewritten sound's `vary` and `limit` lines unless the spec above says otherwise.
+5. Update the file's header comment: replace "Ported one-for-one from the old sfxTone/sfxNoise
+   code: tones send 0.25 to the game reverb, noise stays dry." with a line saying the sounds are
+   voiced for the dark gothic score (D minor, bells, low registers, cathedral reverb on magic and
+   stingers). Keep the `# Combat`, `# Stingers`, `# Interface` section comments.
+6. Run `npx toneweft check sfx` and `npx toneweft sfx sfx/emberfall.sfx`. Adjust `vol` values
+   until every rewritten sound's `loudness` is within ±3 dB of its "before" value, `click`,
+   `back` and `select` are still the three quietest sounds, and no sound has a flag.
+7. Run every Acceptance command.
 
 ## Acceptance
 
+- `npx toneweft check sfx` exits 0 and prints `1 sfx files, 0 parse errors`.
+- `npx toneweft sfx sfx/emberfall.sfx | awk 'NF>6 && $1!="name" && $1!="loudest:" && $1!="quietest:" && $1!="spread:"' | wc -l` prints `0` (no flags).
+- `grep -oE "^sfx [a-z]+" sfx/emberfall.sfx | cut -d' ' -f2 | sort | tr '\n' ' '` prints exactly `back boss cast click crit death defeat dodge fire heal hit ice levelup select shield slash summon ult victory ` (same 19 names).
+- `git diff -U0 sfx/emberfall.sfx | grep -E "^@@" ` shows no hunk inside the `hit`, `crit`, `slash`, `dodge`, `death`, `boss`, `fire` or `ice` blocks (check by reading the diff; those blocks must be unchanged).
+- `npm run check:music` exits 0, ends with `{"ok":true}`, and its `"check":"sfx"` line reports `"sounds":19`.
 - `npm run build` exits 0.
-- `npm run check:music` exits 0, ends with `{"ok":true}`, and has a line containing `"check":"levels","ok":true` and `"unit":"LUFS"` whose `levels` object has all seven themes, each within ±1.0 of its `target`.
-- `grep -c "measureAvgDb" tools/music-check.mjs` prints `0`; `grep -c "gatedLoudness" tools/music-check.mjs` prints 2 or more; `grep -c "highshelf" tools/music-check.mjs` prints `1`.
-- `grep -cE "^\s+(menu|map|ashen|whisper|frost|sanctum|throne): -?[0-9]+(\.5)?,?$" src/music.ts` prints `7`.
-- `git diff --stat -- music sfx src/audio.ts` prints nothing.
+- `git diff --stat -- src music tools` prints nothing.
 - `npm test 2>&1 | grep -c "FAIL$"` prints `4` (four gameplay-balance targets that already fail on main; unchanged by this task).
 
 ## Parallel work
@@ -111,16 +75,15 @@ None — do it sequentially.
 
 - Do not commit, push, or switch branches.
 - A step may touch a file outside **Files to touch** when it has to — the clone is in a throwaway VM — but list every such file in the report under "outside the plan", one line each saying why.
-- The only checks to run are the Acceptance commands and the `check:music` runs in steps 4–7. Don't write or run extra end-to-end tests. If something outside Acceptance fails, note it in the report and finish.
-- Do not edit `music/*.song`, `sfx/*`, `src/audio.ts`, `TONEWEFT_TRIM`, bus gains, SFX code, `node_modules/toneweft`, `package.json`, `package-lock.json`, or gameplay code.
-- Do not change the Measurement, the 2 LU tolerance, or the way T is chosen to make the check pass.
-- In the report, give a table per theme: previous gain (current `THEME_GAIN_DB` before step 4), LUFS at gain 0, new gain, final LUFS; and state T.
+- The only checks to run are the Acceptance commands and the `toneweft check`/`toneweft sfx` runs in step 6. Don't write or run extra end-to-end tests; don't start `npx toneweft audition`. If something outside Acceptance fails, note it in the report and finish.
+- Do not edit `src/`, `music/`, `tools/`, `node_modules/toneweft`, `package.json`, `package-lock.json`, or gameplay code. Do not rename, add or remove sounds.
+- In the report, give a table for all 19 sounds: changed or unchanged, before loudness, after loudness, after length.
 
 ## Out of scope
 
-- Song mixes, boss layers, SFX loudness, a runtime compressor/limiter.
+- New sounds, music changes, SFX bus level, code changes.
 - The four failing balance targets.
 
 ## If blocked
 
-If `ScriptProcessorNode` is unavailable or produces no samples in headless Chromium, stop and report the exact error (do not switch to another capture method). If a theme cannot be brought within T ± 2 after the step 7 retries, keep the best gains, report every run's `levels` output verbatim, and finish.
+If a rewritten sound cannot get within ±3 dB of its before loudness or clear a flag while keeping its spec, keep the closest version and report its `toneweft sfx` line verbatim.
