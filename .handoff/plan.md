@@ -1,107 +1,79 @@
 ## Goal
 
-Compose Emberfall's remaining five Toneweft songs — `map`, `whisper`, `frost`, `sanctum`,
-`throne` — as **dark gothic** music: brooding, slow-to-moderate, minor/modal, never upbeat or
-hopeful. Wire each into `THEME_SONGS` in `src/music.ts` and update `music/CUES.md` so its rows
-match the gothic briefs below. The approved voice is `music/menu.song` (sparse, mournful, room to
-breathe) and `music/ashen.song` (boss layer that clearly lifts the energy); match that voice, only
-darker.
+Every music theme plays at the same base loudness in game. Today the songs range from −51 dB
+(`map`) to −37 dB (`ashen`) on the music bus because each song's level is whatever its tracks
+add up to. Add a per-theme gain in dB, applied on the Toneweft trim node when a theme starts, and
+set the gains so every theme's base layer measures **−41.0 dB ± 1** with the measurement below.
+Add a `levels` check to `tools/music-check.mjs` that fails if any theme is more than 2 dB from
+−41. Song files are not edited; boss layers keep their current lift relative to their own song.
 
-Gothic palette, for every song: organ-like sustained chords, choir-like pads, tolling bell tones,
-low bowed-string ostinatos, descending lines, the ♭6 and ♭2 as colour, chromatic lament basses
-(e.g. a falling bass from the tonic by semitones), sparse percussion (low toms, timpani-like hits,
-a single kick on beat 1 rather than a running beat). No bright major-key resolutions, no bouncy
-dotted rhythms, no busy hi-hats in the base layer.
+**Measurement (use exactly this everywhere):** call `audio.stopMusic()` then
+`audio.playMusic(theme, false)` with the music level at 1, wait 2500 ms, then for 20 s read the
+music bus (`a.musicBus`) through an `AnalyserNode` (`fftSize` 2048) every 40 ms, accumulate the
+mean of squared samples of each read, and report `10 * log10(mean of those means)` in dB.
 
 ## Files to touch
 
-- `music/map.song` — new
-- `music/whisper.song` — new
-- `music/frost.song` — new
-- `music/sanctum.song` — new
-- `music/throne.song` — new
-- `src/music.ts` — import the five songs, use them in `THEME_SONGS`; drop the `placeholder` import
-- `music/CUES.md` — the five rows for these cues, and the opening of `## Order` item 2
-- `music/README.md` — the sentence about which themes are written
+- `src/music.ts` — add `THEME_GAIN_DB`
+- `src/audio.ts` — apply the gain in `startToneweft`
+- `tools/music-check.mjs` — add the `measureAvgDb` helper and the `levels` check
 
 ## Steps
 
 1. Run `npm ci`.
-2. Read, in full, before writing notes: `.claude/skills/toneweft/SKILL.md`,
-   `.claude/skills/toneweft/references/composing.md`, `node_modules/toneweft/docs/song-format.md`,
-   `node_modules/toneweft/docs/workflow.md`, `music/CUES.md`, `music/menu.song`, `music/ashen.song`.
-3. Write the five songs. Every song: header fields `composer: Emberfall`, `year: 2026`,
-   `source: original`, `category: originals`, `time: 4/4`, the `title`/`style`/`key`/`tempo` given
-   here, a `# chords:` line, and a 2–4 line `#` comment describing the mood and sections (as in
-   `menu.song`). Every track in a song has the same bar count. No intro: the loop is all bars, so the
-   last bar must lead back into bar 1. Every lead varies velocity and rests in places. Songs with a
-   boss layer have at least three `layer=boss` tracks that together clearly raise the energy (extra
-   low drums/timpani hits, low brass or organ stabs, a louder line above the lead); in `balance` the
-   boss tracks must be within 6 dB of the lead in every section.
-
-   | File | title | style | key | tempo | bars | Base layer | Boss layer (`layer=boss`) |
-   |---|---|---|---|---|---|---|---|
-   | `map.song` | `Emberfall — The Road` | orchestral | `E minor` | 66 | 32 | A lonely road through ruins: low bowed-string ostinato, organ-like pad, a distant tolling bell lead (high, sparse), a muffled low tom on beat 1 every other bar. | none |
-   | `whisper.song` | `The Whisperwood` | ambient | `A minor` | 72 | 48 | The forest is listening: slow plucked arpeggio in the low-mid register, breathy choir-like pad, a hesitant lead with long rests, a faint rim/low-tom heartbeat. | The Pale Stag: a heavier low-tom/kick pulse, a low drone/organ pedal, a darting counter-line above the lead. |
-   | `frost.song` | `The Frostveil Peaks` | cinematic | `E minor` | 76 | 48 | Silence carved in ice: bell-like arpeggio, glassy pad, a motif descending from high E, timpani-like low tom on bar downbeats only. | The Winter's Herald: driving 8th-note low strings, timpani/tom rolls, a choir-like pad an octave up. |
-   | `sanctum.song` | `The Sunken Sanctum` | orchestral | `C# harmonic minor` | 60 | 48 | What the tide kept: a slow drowned hymn in organ-like four-part chords, a deep slow bass on a chromatic lament line, a solemn lead. | The Leviathan Eye: low brass stabs in harmonic minor, an insistent low hand drum, a high wailing line. |
-   | `throne.song` | `The Ember Throne` | cinematic | `C Phrygian` | 96 | 64 | The last light before the dark: a gothic organ ostinato, a tolling bell on each bar, a choir pad, a heavy half-time kick/tom pattern, a stern lead with the ♭2 (Db) everywhere. | The Ashen King: crash/timpani accents, a brass octave line, a double-time low-tom drive, the lead doubled an octave up. |
-
-4. For each song run `npx toneweft check music/<file>.song`, `npx toneweft report music/<file>.song`,
-   `npx toneweft balance music/<file>.song`, and revise until check shows 0 parse errors and
-   0 clashes and balance prints `No flags.`. Fix `report` flags that contradict the brief (flat
-   velocity, a lead that never rests, busy drums in a base layer); `pad: never rests` and
-   boss drums that never rest are fine.
-5. `src/music.ts`: add `import <name> from '../music/<name>.song?raw';` for the five songs, set each
-   `THEME_SONGS` entry to its own song (`map: map,` … `throne: throne,`), and remove the now-unused
-   `placeholder` import. Leave `THEME_LOOPS` unchanged. Do not delete `music/placeholder.song`.
-6. `music/CUES.md`: replace the `map`, `whisper`, `frost`, `sanctum`, `throne` table rows with the
-   key, BPM, bars, style, mood and boss text from step 3 (keep the table's column layout). Under
-   `## Order`, item 2 becomes: "Then `map`, `whisper`, `frost`, `sanctum`, `throne` in a darker,
-   gothic version of the approved voice." Leave the `menu` and `ashen` rows and everything else
-   unchanged.
-7. `music/README.md`: change the sentence about written songs to say all seven themes have songs and
-   `placeholder.song` is kept as a fallback example.
-8. Run every Acceptance command.
+2. `src/music.ts`: add, after `THEME_LOOPS`,
+   `/** Gain in dB per theme so every song's base layer sits at the same loudness (target −41 dB, see tools/music-check.mjs). */`
+   `export const THEME_GAIN_DB: Record<ThemeId, number> = { menu: 0, map: 0, ashen: 0, whisper: 0, frost: 0, sanctum: 0, throne: 0 };`
+   (one key per line, in that order).
+3. `src/audio.ts`: import `THEME_GAIN_DB` with the other `./music` imports. In `startToneweft`,
+   in the branch that loads a new theme, just before `tw.play()`, set
+   `this.twTrim.gain.setValueAtTime(TONEWEFT_TRIM * Math.pow(10, THEME_GAIN_DB[theme] / 20), this.ctx!.currentTime);`
+   Leave `TONEWEFT_TRIM = 0.92`, the bus gains, SFX and everything else unchanged.
+4. `tools/music-check.mjs`:
+   - Add a page-side helper `measureAvgDb(seconds)` next to `measureRms` that implements the
+     Measurement in the Goal (analyser on `a.musicBus`, read every 40 ms, mean-of-means, dB).
+   - Add a `levels` check immediately before the `no-sequencer` check. For each theme in
+     `['menu', 'map', 'ashen', 'whisper', 'frost', 'sanctum', 'throne']`: ensure
+     `setMusicLevel(1)`, `stopMusic()`, `playMusic(theme, false)`, wait 2500 ms, `measureAvgDb(20)`.
+     Assert every value is within 2 dB of −41 (message names the theme and value). Return
+     `{ target: -41, levels: { <theme>: <dB rounded to 0.1>, ... } }` so the values are printed.
+   - Change nothing else in the file.
+5. Run `npm run check:music` once with all gains at 0. Read the measured `levels` from the
+   `levels` line (it will fail; that is expected). For each theme set
+   `THEME_GAIN_DB[theme] = Math.round((-41 - measured) * 2) / 2` (nearest 0.5 dB).
+6. Run `npm run check:music` again. If any theme is outside −41 ± 1, adjust only that theme's gain
+   by `(-41 - measured)` rounded to 0.5 and rerun, at most 3 more times.
+7. Run every Acceptance command.
 
 ## Acceptance
 
-- `npx toneweft check music` exits 0, prints `0 parse errors`, and each of the seven song lines shows `0 clashes`.
-- For each of `map whisper frost sanctum throne`: `npx toneweft balance music/<name>.song` exits 0 and prints `No flags.` — e.g. `for s in map whisper frost sanctum throne; do npx toneweft balance music/$s.song | grep -q "No flags." && echo "$s ok" || echo "$s FLAGS"; done` prints five `ok` lines.
-- `grep -H -E "^(key|tempo):" music/map.song music/whisper.song music/frost.song music/sanctum.song music/throne.song` prints exactly: map `E minor`/`66`, whisper `A minor`/`72`, frost `E minor`/`76`, sanctum `C# harmonic minor`/`60`, throne `C Phrygian`/`96`.
-- `grep -c 'layer=boss' music/map.song` prints `0`; for `whisper frost sanctum throne`, `grep -c 'layer=boss' music/<name>.song` prints 3 or more.
-- `grep -c placeholder src/music.ts` prints `0`; `grep -cE "^\s+(menu|map|ashen|whisper|frost|sanctum|throne): (menu|map|ashen|whisper|frost|sanctum|throne),$" src/music.ts` prints `7`.
 - `npm run build` exits 0.
-- `npm run check:music` exits 0 and ends with `{"ok":true}`.
+- `npm run check:music` exits 0, ends with `{"ok":true}`, and has a line containing `"check":"levels","ok":true` whose `levels` object has all seven themes, each between −42.0 and −40.0.
+- `grep -cE "^\s+(menu|map|ashen|whisper|frost|sanctum|throne): -?[0-9]+(\.5)?,?$" src/music.ts` prints `7` (the gain entries; the `THEME_LOOPS` lines are objects and do not match).
+- `grep -c "THEME_GAIN_DB" src/audio.ts` prints `2` (import and use).
+- `grep -c "TONEWEFT_TRIM = 0.92" src/audio.ts` prints `1`.
+- `git diff --stat -- music sfx` prints nothing (no song or sfx file changed).
 - `npm test 2>&1 | grep -c "FAIL$"` prints `4` (four gameplay-balance targets that already fail on main; unchanged by this task).
 
 ## Parallel work
 
-Five independent workstreams, one per song. Each owns only its own file and must not edit any other file:
-
-- **map** — owns `music/map.song`; step 3 row `map.song`, then step 4. Acceptance: `npx toneweft check music/map.song` (0 parse errors, 0 clashes) and `npx toneweft balance music/map.song` prints `No flags.`
-- **whisper** — owns `music/whisper.song`; same pattern.
-- **frost** — owns `music/frost.song`; same pattern.
-- **sanctum** — owns `music/sanctum.song`; same pattern.
-- **throne** — owns `music/throne.song`; same pattern.
-
-Give each workstream the Goal section (including the gothic palette), step 2's reading list, step 3's shared rules and its own table row, and step 4. The lead does steps 1, 5, 6, 7 and then the integration step: run the full **Acceptance** after all five finish.
+None — do it sequentially.
 
 ## Constraints
 
 - Do not commit, push, or switch branches.
 - A step may touch a file outside **Files to touch** when it has to — the clone is in a throwaway VM — but list every such file in the report under "outside the plan", one line each saying why.
-- The only checks to run are the Acceptance commands plus the per-song `check`/`report`/`balance` commands. Don't write or run extra end-to-end tests; don't start `npx toneweft audition`. If something outside Acceptance fails, note it in the report and finish.
-- Never silence a check to pass it. `# ok ...: <reason>` and `# balance-ok ...: <reason>` annotations only for a deliberate musical choice; at most 3 per song; list each one in the report with its reason.
-- Keys, tempos, styles and bar counts are exactly those in step 3; do not change them to pass a check.
-- Do not edit `music/menu.song`, `music/ashen.song`, `music/placeholder.song`, `sfx/`, `src/audio.ts`, `tools/`, `node_modules/toneweft`, `.claude/skills/`, `package.json`, `package-lock.json`, or any gameplay code or numbers.
+- The only checks to run are the Acceptance commands and the `check:music` runs in steps 5–6. Don't write or run extra end-to-end tests. If something outside Acceptance fails, note it in the report and finish.
+- Do not edit any `music/*.song` or `sfx/*` file, `TONEWEFT_TRIM`, bus gains, SFX code, `node_modules/toneweft`, `package.json`, `package-lock.json`, or gameplay code.
+- Do not loosen the `levels` tolerance (2 dB) or change the −41 target or the Measurement to make the check pass.
+- In the report, give a table of each theme's measured level with gains at 0 (step 5), its final gain, and its final measured level.
 
 ## Out of scope
 
-- Changes to `menu` or `ashen`.
-- Victory/defeat stingers, SFX, intros or per-song loop ranges (`THEME_LOOPS`).
-- Fixing the four failing balance targets.
+- Changing the songs' mixes or boss layers.
+- SFX loudness.
+- The four failing balance targets.
 
 ## If blocked
 
-If a song can't reach 0 clashes / `No flags.` without breaking its brief after a reasonable number of revisions, keep the closest version, wire it in anyway, and report the remaining check output verbatim for that song. If a workstream can't be delegated, do the songs sequentially yourself and say so in the report.
+If a theme cannot be brought within −41 ± 2 after the step 6 retries (e.g. the measurement swings by more than 2 dB between identical runs), keep the best gains, report every run's `levels` output verbatim, and finish.

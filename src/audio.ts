@@ -2,7 +2,7 @@
    Toneweft sounds from sfx/emberfall.sfx. */
 
 import { Engine, Sfx, parseSfx, parseSong, type Song } from 'toneweft';
-import { THEME_SONGS, THEME_LOOPS } from './music';
+import { THEME_SONGS, THEME_LOOPS, THEME_GAIN_DB } from './music';
 import sfxText from '../sfx/emberfall.sfx?raw';
 
 type ThemeId = 'menu' | 'map' | 'ashen' | 'whisper' | 'frost' | 'sanctum' | 'throne';
@@ -147,6 +147,7 @@ class AudioEngine {
         },
       );
       tw.setLayerVolume('boss', intensity ? 1 : 0);
+      this.twTrim.gain.setValueAtTime(TONEWEFT_TRIM * Math.pow(10, THEME_GAIN_DB[theme] / 20), this.ctx!.currentTime);
       tw.play();
       this.twTheme = theme;
     } else {

@@ -97,6 +97,35 @@ async function measureRms(seconds) {
   return max;
 }
 
+// Runs in the page. Connects an analyser to the music bus, reads it every 40 ms across the
+// requested span, accumulates the mean of squared samples of each read, and returns
+// 10 * log10(mean of those means) in dB.
+async function measureAvgDb(seconds) {
+  const a = window.__emberfallAudio;
+  const ctx = a.ctx;
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  a.musicBus.connect(analyser);
+  const buffer = new Float32Array(analyser.fftSize);
+  let sumOfMeans = 0;
+  let reads = 0;
+  const end = performance.now() + seconds * 1000;
+  try {
+    while (performance.now() < end) {
+      analyser.getFloatTimeDomainData(buffer);
+      let sum = 0;
+      for (let i = 0; i < buffer.length; i++) sum += buffer[i] * buffer[i];
+      sumOfMeans += sum / buffer.length;
+      reads++;
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+  } finally {
+    a.musicBus.disconnect(analyser);
+  }
+  const meanOfMeans = sumOfMeans / reads;
+  return 10 * Math.log10(meanOfMeans);
+}
+
 async function main() {
   if (!exists(DIST)) throw new Error(`Missing dist: ${DIST} (run npm run build)`);
   const executablePath = findChromium();
@@ -272,6 +301,30 @@ async function main() {
       assert(state.sounds === 19, `a.fx has ${state.sounds} sounds`);
       assert(state.peak > 0.01, `sfx bus peak after crit was ${state.peak}`);
       return state;
+    });
+
+    await run('levels', async () => {
+      const themes = ['menu', 'map', 'ashen', 'whisper', 'frost', 'sanctum', 'throne'];
+      const levels = {};
+      const outside = [];
+      for (const theme of themes) {
+        await toneweftPage.evaluate((t) => {
+          const a = window.__emberfallAudio;
+          a.setMusicLevel(1);
+          a.stopMusic();
+          a.playMusic(t, false);
+        }, theme);
+        await toneweftPage.waitForTimeout(2500);
+        const db = await toneweftPage.evaluate(measureAvgDb, 20);
+        levels[theme] = Math.round(db * 10) / 10;
+        if (Math.abs(db - -41) > 2) {
+          outside.push(`${theme} measured ${db.toFixed(1)} dB (outside -41 ± 2 dB)`);
+        }
+      }
+      if (outside.length) {
+        throw new Error(`${outside.join('; ')}; levels ${JSON.stringify(levels)}`);
+      }
+      return { target: -41, levels };
     });
 
     await run('no-sequencer', async () => {

@@ -23,3 +23,14 @@ export const THEME_LOOPS: Partial<Record<ThemeId, { fromBar: number; toBar: numb
   menu: { fromBar: 5, toBar: 32 },
   ashen: { fromBar: 1, toBar: 48 },
 };
+
+/** Gain in dB per theme so every song's base layer sits at the same loudness (target −41 dB, see tools/music-check.mjs). */
+export const THEME_GAIN_DB: Record<ThemeId, number> = {
+  menu: 3,
+  map: 10,
+  ashen: -4,
+  whisper: 6,
+  frost: 7.5,
+  sanctum: 6,
+  throne: -0.5,
+};
