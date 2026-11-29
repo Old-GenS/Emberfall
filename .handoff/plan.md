@@ -1,77 +1,81 @@
 ## Goal
 
-Fix battle animation lag. Profiling shows the cost is in `src/sprites/finish.ts`:
-`drawFinishedUnit` re-runs the full `paintFinish` pass (≈8 full-canvas composite passes on a
-360k×380k offscreen) for every unit on **every** frame, because its cache key contains `time`, and
-then draws the result with `shadowBlur = 5*k`, which blurs the whole sprite image every frame.
-Boss fights (bigger units, more units) drop to ~13 fps in headless Chromium.
+Make battles smooth by baking each painted unit's lighting **once per pose** instead of once per
+frame. Measured with `npm run check:perf` on the current code, units are the whole remaining
+cost: the realm-1 boss runs at ~17 fps with units and ~55 fps with units hidden. Today
+`drawFinishedUnit` (`src/sprites/finish.ts`) repaints the raw sprite plus the full `paintFinish`
+lighting pass whenever its 30 Hz key changes — every frame once the game is below 30 fps.
 
-Make three changes, keeping the units' look the same:
-1. Repaint each unit's finished sprite at most 30 times per second instead of every frame.
-2. Replace the per-frame `shadowBlur` with a cheap soft shadow built once per repaint.
-3. Cap the offscreen resolution factor `k` at 2 (was 2.5).
+All 25 battle unit types have painted art (`public/assets/units/manifest.json`). For painted art,
+`drawPainted` (`src/sprites/painted.ts`) animates only by transform (float, attack/cast
+translate, sway/attack rotation, breathing/attack/cast scale), an idle↔attack frame crossfade,
+and a cast glow. So: bake the finished (lit) idle frame and attack frame once per unit, then at
+draw time apply the same motion transform to the baked canvases. Non-painted units keep today's
+path unchanged.
 
-Add a repeatable battle performance tool and prove the gain with before/after numbers.
+Also make `npm run check:fx` deterministic (it is flaky on `main`: the stage-0 battle can be won
+during the speed checks, which advances the save so the "Speed persists" reload opens the path
+screen instead of a battle).
 
 ## Files to touch
 
-- `tools/battle-perf.mjs` — new
-- `package.json` — one script, `check:perf`
+- `src/sprites/painted.ts`
 - `src/sprites/finish.ts`
+- `tools/battle-fx-check.mjs` — only the minimal change to keep the test battle from ending early
 
 ## Steps
 
-1. Run `npm ci`.
-2. Write `tools/battle-perf.mjs` (ES module, no new dependencies). Reuse the static server,
-   `findChromium` and `CHROMIUM_CANDIDATES` approach from `tools/music-check.mjs` (copy the
-   helpers; serve `dist/`). Use `playwright-core`'s `chromium.launch({ executablePath })`. For each
-   scenario below, in a fresh browser context with the given viewport/`deviceScaleFactor`:
-   - `page.goto(base + '?debug=1')`, click `[data-nav="classes"]`, click `[data-choose="warden"]`, wait 1000 ms.
-   - Edit the save in `localStorage['emberfall-save-v1']`: set `stage` to the scenario's stage,
-     `path` to `Array.from({length: stage}, (_, i) => i % 5 === 4 ? 'boss' : 'fight')`,
-     `node` to `'boss'` if `stage % 5 === 4` else `'fight'`, `hpPct` to 1. Reload, click `body`,
-     click `[data-nav="map"]` (ignore failure), wait 500 ms, click `.btn[data-battle]` (first), wait 1500 ms.
-   - Keep the battle running for the whole window: through `window.__emberfall.battle`, set `hp`
-     and `stats.maxHp` to `1e9` on the hero and on every ally and enemy (read `src/combat.ts` /
-     `src/main.ts` for the exact unit list field names).
-   - Measure 10 s of `requestAnimationFrame` intervals in the page and report
-     `{ scenario, fps, p50, p95, max, over50ms }` (ms, one decimal) as one JSON line.
-   - At 3 s into the window, save a PNG of `#battle-canvas` to
-     `.handoff/shots/<prefix>-<scenario>.png`, where `<prefix>` is the first CLI argument (default `run`).
-   Scenarios: `fight0` (stage 0, 1280×800, dsf 1), `boss4` (stage 4, 1280×800, dsf 1),
-   `boss24` (stage 24, 1280×800, dsf 1), `boss4-dsf2` (stage 4, 1280×800, `deviceScaleFactor: 2`).
-   End with `{"ok":true}` (it is a measuring tool; it fails only on a setup error).
-3. Add `"check:perf": "npm run build && node tools/battle-perf.mjs"` to `package.json` scripts.
-4. **Before any change to `src/`**, run `npm run check:perf -- before` and keep its output.
-5. `src/sprites/finish.ts`, `drawFinishedUnit`:
-   - `k`: `Math.min(2, Math.hypot(m.a, m.b)) || 1`.
-   - Repaint gate: compute `const frame = Math.floor(time * 30);` and build the cache key from
-     `u.uid`, `frame`, `u.alive ? 1 : 0`, `painted ? 1 : 0` (drop `time` and the `a.*` anim values
-     from the key). Call `paintFinish(..., time, ...)` with the real `time` when the key or `k`
-     changed, exactly as now. (Anim values are sampled at each repaint; staleness is ≤ 1/30 s.)
-   - Shadow: add a `shadow: HTMLCanvasElement` to `UidCache`, sized
-     `Math.max(1, Math.ceil(w / 4))` × `Math.max(1, Math.ceil(h / 4))`, recreated with the others.
-     After each `paintFinish`, rebuild it: clear it, `drawImage(entry.mask, 0, 0, sw, sh)` (the
-     sprite's alpha, downscaled — the bilinear downscale/upscale gives the soft edge), then
-     `globalCompositeOperation = 'source-in'`, `fillStyle = 'rgba(4,2,8,0.6)'`, fill, reset to
-     `source-over`.
-   - Drawing: remove `shadowColor`/`shadowBlur`/`shadowOffset*`. Inside the existing
-     `ctx.save()`/`ctx.restore()`, draw `entry.shadow` at `(-183, -343, 366, 386)` first, then
-     `entry.canvas` at `(-180, -340, 360, 380)` as now. Keep the caller's `filter` and
-     `globalAlpha` intact (do not set them).
-   - Change nothing in `paintFinish`, `paintRaw`, `renderRaw`, the grain, or any other file under `src/`.
-6. Run `npm run check:perf -- after` and keep its output.
-7. Run every Acceptance command.
+1. Run `npm ci`, then `npm run check:perf -- before` and keep its output.
+2. `src/sprites/painted.ts`:
+   - Add and export `paintedMotion(u: Unit, time: number): PaintedMotion | null` returning, with
+     exactly the math `drawPainted` uses today: `tx`, `ty` (float offset + `12*attack`,
+     `-8*cast`), `rot`, `sx`, `sy`, `mix` (the attack crossfade weight `f` from `drawFrame`, `0`
+     when there is no attack art), `cast`, `height`, and `glow` (`u.colors.glow`). Return `null`
+     when `drawPainted` would return `false`.
+   - Add and export `drawPaintedPose(ctx, u, pose: 'idle' | 'attack'): boolean` that draws one
+     frame (`drawOne`) at alpha 1 with no motion transform; `'attack'` falls back to idle when there
+     is no attack art. Also export `hasAttackArt(u): boolean`.
+   - Refactor `drawPainted` to use `paintedMotion` so its output is unchanged.
+3. `src/sprites/finish.ts`:
+   - Give `paintRaw`/`paintFinish` an optional `pose?: 'idle' | 'attack'`. When set, `paintRaw`
+     calls `drawPaintedPose(off, u, pose)` instead of `renderRaw`, and `paintFinish` skips step
+     (e) (the hit flash). Without `pose` both behave exactly as now.
+   - Add a pose cache per `u.uid`: for `idle` and (when `hasAttackArt(u)`) `attack`, a finished
+     canvas, a quarter-size shadow canvas (built as the current shadow is), and a flash silhouette
+     canvas (the pose's mask filled `source-in` with `#fff6ec`). Key:
+     `uid | k | alive | light.accent | light.ground | u.colors.glow`. Rebuild only when the key
+     changes. Keep `k = Math.min(2, Math.hypot(m.a, m.b)) || 1`.
+   - In `drawFinishedUnit`, when `hasPaintedArt(u)` and `paintedMotion(u, time)` is not null, use
+     the pose path and return; otherwise run today's code unchanged. Pose path, inside one
+     `ctx.save()`/`ctx.restore()`, never setting `ctx.filter` and multiplying (not replacing) the
+     caller's `globalAlpha` (read it once as `base`):
+     1. `ctx.translate(tx, ty); ctx.rotate(rot); ctx.scale(sx, sy);`
+     2. draw the idle shadow at `(-183, -343, 366, 386)` with alpha `base`;
+     3. draw idle at `(-180, -340, 360, 380)` with alpha `base * (1 - mix)` when `mix < 1`, and
+        attack the same way with `base * mix` when `mix > 0`;
+     4. hit flash `flash = u.alive ? max(0, (u.anim.hit - 0.55) / 0.45) : 0`: when `> 0`, draw the
+        matching flash silhouettes with alpha `base * 0.75 * flash` times the same idle/attack weights;
+     5. when `cast > 0`: with `globalCompositeOperation = 'lighter'`, draw the cast glow exactly as
+        `drawPainted` does (radial gradient at `0.15*height, -0.62*height`, radius `0.45*height`,
+        `0.55*cast` → 0 alpha of `glow`, alpha `base`), then the finished pose canvases again with
+        alpha `base * 0.22 * cast` times their weights; restore `source-over`.
+4. `tools/battle-fx-check.mjs`: right after the first battle starts, keep it alive (e.g. set `hp`
+   and `stats.maxHp` to `1e9` on the hero, allies and enemies through `window.__emberfall.battle`)
+   so the stage cannot be won before the "Speed persists" reload, and do the same after that
+   reload. Change nothing else; do not weaken any assertion. If a later check needs a unit to die,
+   restore only what that check needs and say so in the report.
+5. Run `npm run check:perf -- after` and keep its output.
+6. Run every Acceptance command.
 
 ## Acceptance
 
 - `npm run build` exits 0.
-- `npm run check:perf -- after` exits 0 and prints four scenario lines and `{"ok":true}`; files `.handoff/shots/before-*.png` and `.handoff/shots/after-*.png` exist for all four scenarios (8 files).
-- Performance, comparing the `before` and `after` runs in the report: for `boss4` and `boss4-dsf2`, `fps_after ≥ 1.5 × fps_before` **or** `p95_after ≤ 20` ms; and no scenario's `after` fps is lower than its `before` fps by more than 10%.
-- `grep -c "shadowBlur" src/sprites/finish.ts` prints `0`; `grep -c "Math.min(2," src/sprites/finish.ts` prints `1`; `grep -c "time \* 30" src/sprites/finish.ts` prints `1`.
-- `npm run check:fx` exits 0.
+- `npm run check:perf -- after` exits 0, prints four scenario lines and `{"ok":true}`, and `.handoff/shots/before-*.png` and `.handoff/shots/after-*.png` exist for all four scenarios.
+- Performance (from the two `check:perf` runs, given in the report): `boss4` and `boss24` `fps_after ≥ 1.8 × fps_before` **or** `p95_after ≤ 25` ms; no scenario slower after than before.
+- `npm run check:fx` exits 0 three times in a row (`for i in 1 2 3; do npm run check:fx >/dev/null 2>&1 && echo pass || echo FAIL; done` prints three `pass`).
 - `npm run check:music` exits 0 and ends with `{"ok":true}`.
 - `npm test 2>&1 | grep -c "FAIL$"` prints `4` (four gameplay-balance targets that already fail on main; unchanged by this task).
+- `git diff --stat -- src | grep -vE "src/sprites/(painted|finish)\.ts|files? changed"` prints nothing.
 
 ## Parallel work
 
@@ -80,16 +84,16 @@ None — do it sequentially.
 ## Constraints
 
 - Do not commit, push, or switch branches.
-- A step may touch a file outside **Files to touch** when it has to — the clone is in a throwaway VM — but list every such file in the report under "outside the plan", one line each saying why. The `.handoff/shots/` PNGs are expected and need no listing.
+- A step may touch a file outside **Files to touch** when it has to — the clone is in a throwaway VM — but list every such file in the report under "outside the plan", one line each saying why. The `.handoff/shots/` PNGs are expected.
 - The only checks to run are the Acceptance commands and the two `check:perf` runs. Don't write or run extra end-to-end tests. If something outside Acceptance fails, note it in the report and finish.
-- Do not change gameplay code, balance numbers, `src/art.ts`, `src/sprites/painted.ts`, the hero/creature drawing code, audio, music or sfx files.
+- Do not change the lighting look: `paintFinish` steps (a)–(d), their colours and alphas stay as they are. Do not change gameplay code, balance numbers, `src/art.ts`, hero/creature vector drawing, audio, music, sfx, or `tools/battle-perf.mjs`.
 - In the report, give a before/after table per scenario (fps, p50, p95, max, over50ms).
 
 ## Out of scope
 
-- Other render optimisations (realm-event `shadowBlur`, background drawing, caching idle poses).
+- Non-painted (vector) unit rendering, backdrop, lighting/vignette gradients, realm events.
 - The four failing balance targets.
 
 ## If blocked
 
-If the acceptance speed-up is not reached, keep the changes, report both runs verbatim, and add (as a report note, not code) which other `drawImage`/composite calls dominate the `after` frame time if you can tell.
+If the speed target is not reached, keep the changes, report both runs verbatim and which part of the frame still dominates if you can tell from the code. If the pose path visibly breaks a unit (missing, mispositioned), fall back to today's path for that case and report it.

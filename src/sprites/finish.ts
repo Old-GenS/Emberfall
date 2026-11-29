@@ -1,7 +1,16 @@
 import type { Unit } from '../combat';
 import { drawHeroGothic } from './heroes';
 import { drawCreatureGothic } from './creatures';
-import { drawPainted, hasPaintedArt, loadUnitArtManifest } from './painted';
+import {
+  drawPainted,
+  drawPaintedPose,
+  hasAttackArt,
+  hasPaintedArt,
+  loadUnitArtManifest,
+  paintedMotion,
+  withAlpha,
+} from './painted';
+import type { PaintedMotion } from './painted';
 
 export interface UnitLight { accent: string; ground: string }
 
@@ -16,7 +25,23 @@ interface UidCache {
   k: number;
 }
 
+interface PoseCache {
+  canvas: HTMLCanvasElement;
+  shadow: HTMLCanvasElement;
+  flash: HTMLCanvasElement;
+  key: string;
+  k: number;
+}
+
+interface UnitPoseCache {
+  idle?: PoseCache;
+  attack?: PoseCache;
+}
+
 const cache = new Map<number, UidCache>();
+const poseCache = new Map<number, UnitPoseCache>();
+let poseMask: HTMLCanvasElement | null = null;
+let poseRim: HTMLCanvasElement | null = null;
 let manifestRequested = false;
 
 /* A single 128x128 grain tile, built once from a seeded LCG. The values stay
@@ -101,7 +126,15 @@ function renderRaw(ctx: CanvasRenderingContext2D, u: Unit, time: number): void {
   else drawCreatureGothic(ctx, u.body, u.colors as any, u, time, u.side === 'ally');
 }
 
-function paintRaw(off: CanvasRenderingContext2D, u: Unit, time: number, k: number, w: number, h: number): void {
+function paintRaw(
+  off: CanvasRenderingContext2D,
+  u: Unit,
+  time: number,
+  k: number,
+  w: number,
+  h: number,
+  pose?: 'idle' | 'attack',
+): void {
   off.setTransform(1, 0, 0, 1, 0, 0);
   off.clearRect(0, 0, w, h);
   off.save();
@@ -109,7 +142,8 @@ function paintRaw(off: CanvasRenderingContext2D, u: Unit, time: number, k: numbe
   off.globalAlpha = 1;
   off.globalCompositeOperation = 'source-over';
   off.filter = 'none';
-  renderRaw(off, u, time);
+  if (pose) drawPaintedPose(off, u, pose);
+  else renderRaw(off, u, time);
   off.restore();
 }
 
@@ -124,10 +158,11 @@ function paintFinish(
   w: number,
   h: number,
   painted: boolean,
+  pose?: 'idle' | 'attack',
 ): void {
   /* Raw sprite on the offscreen, plus a pristine alpha copy used by every
    * masking step below. */
-  paintRaw(off, u, time, k, w, h);
+  paintRaw(off, u, time, k, w, h, pose);
   mask.setTransform(1, 0, 0, 1, 0, 0);
   mask.globalCompositeOperation = 'source-over';
   mask.globalAlpha = 1;
@@ -193,16 +228,176 @@ function paintFinish(
   off.drawImage(rim.canvas, 0, 0);
 
   /* (e) hit flash: a fresh hit (anim.hit near 1, decaying at 4/s) whitens the
-   * silhouette for about a tenth of a second. */
-  const flash = u.alive ? Math.max(0, (u.anim.hit - 0.55) / 0.45) : 0;
-  if (flash > 0) {
-    off.globalCompositeOperation = 'source-atop';
-    off.globalAlpha = 0.75 * flash;
-    off.fillStyle = '#fff6ec';
-    off.fillRect(0, 0, w, h);
+   * silhouette for about a tenth of a second. A baked pose keeps the flash
+   * separate so it can be tinted at draw time. */
+  if (!pose) {
+    const flash = u.alive ? Math.max(0, (u.anim.hit - 0.55) / 0.45) : 0;
+    if (flash > 0) {
+      off.globalCompositeOperation = 'source-atop';
+      off.globalAlpha = 0.75 * flash;
+      off.fillStyle = '#fff6ec';
+      off.fillRect(0, 0, w, h);
+    }
   }
   off.globalCompositeOperation = 'source-over';
   off.globalAlpha = 1;
+}
+
+function poseScratch(w: number, h: number): { mask: CanvasRenderingContext2D; rim: CanvasRenderingContext2D } | null {
+  if (!poseMask || poseMask.width !== w || poseMask.height !== h || !poseRim || poseRim.width !== w || poseRim.height !== h) {
+    poseMask = makeCanvas(w, h);
+    poseRim = makeCanvas(w, h);
+  }
+  const mask = poseMask.getContext('2d');
+  const rim = poseRim.getContext('2d');
+  return mask && rim ? { mask, rim } : null;
+}
+
+function ensurePose(
+  u: Unit,
+  time: number,
+  light: UnitLight,
+  pose: 'idle' | 'attack',
+  k: number,
+  w: number,
+  h: number,
+  sw: number,
+  sh: number,
+  key: string,
+): PoseCache | null {
+  let all = poseCache.get(u.uid);
+  if (!all) {
+    all = {};
+    poseCache.set(u.uid, all);
+  }
+
+  let p = all[pose];
+  if (!p || p.canvas.width !== w || p.canvas.height !== h || p.shadow.width !== sw || p.shadow.height !== sh) {
+    p = {
+      canvas: makeCanvas(w, h),
+      shadow: makeCanvas(sw, sh),
+      flash: makeCanvas(w, h),
+      key: '',
+      k,
+    };
+    all[pose] = p;
+  }
+  if (p.key === key && p.k === k) return p;
+
+  const off = p.canvas.getContext('2d');
+  const shadow = p.shadow.getContext('2d');
+  const flash = p.flash.getContext('2d');
+  const scratch = poseScratch(w, h);
+  if (!off || !shadow || !flash || !scratch) return null;
+
+  paintFinish(off, scratch.mask, scratch.rim, u, time, light, k, w, h, true, pose);
+
+  /* The same quarter-size silhouette shadow the per-frame path builds. */
+  shadow.setTransform(1, 0, 0, 1, 0, 0);
+  shadow.globalCompositeOperation = 'source-over';
+  shadow.globalAlpha = 1;
+  shadow.filter = 'none';
+  shadow.clearRect(0, 0, sw, sh);
+  shadow.drawImage(scratch.mask.canvas, 0, 0, sw, sh);
+  shadow.globalCompositeOperation = 'source-in';
+  shadow.fillStyle = 'rgba(4,2,8,0.6)';
+  shadow.fillRect(0, 0, sw, sh);
+  shadow.globalCompositeOperation = 'source-over';
+
+  /* The pose's mask, tinted once for the hit flash. */
+  flash.setTransform(1, 0, 0, 1, 0, 0);
+  flash.globalCompositeOperation = 'source-over';
+  flash.globalAlpha = 1;
+  flash.filter = 'none';
+  flash.clearRect(0, 0, w, h);
+  flash.drawImage(scratch.mask.canvas, 0, 0);
+  flash.globalCompositeOperation = 'source-in';
+  flash.fillStyle = '#fff6ec';
+  flash.fillRect(0, 0, w, h);
+  flash.globalCompositeOperation = 'source-over';
+  flash.globalAlpha = 1;
+
+  p.key = key;
+  p.k = k;
+  return p;
+}
+
+function drawFinishedPose(
+  ctx: CanvasRenderingContext2D,
+  u: Unit,
+  time: number,
+  light: UnitLight,
+  motion: PaintedMotion,
+  k: number,
+  w: number,
+  h: number,
+  sw: number,
+  sh: number,
+): boolean {
+  const key = [u.uid, k, u.alive ? 1 : 0, light.accent, light.ground, u.colors.glow].join('|');
+  const idle = ensurePose(u, time, light, 'idle', k, w, h, sw, sh, key);
+  const attack = hasAttackArt(u) ? ensurePose(u, time, light, 'attack', k, w, h, sw, sh, key) : null;
+  if (!idle || (hasAttackArt(u) && !attack)) return false;
+
+  const base = ctx.globalAlpha;
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.translate(motion.tx, motion.ty);
+  ctx.rotate(motion.rot);
+  ctx.scale(motion.sx, motion.sy);
+
+  ctx.globalAlpha = base;
+  ctx.drawImage(idle.shadow, -183, -343, 366, 386);
+
+  if (motion.mix < 1) {
+    ctx.globalAlpha = base * (1 - motion.mix);
+    ctx.drawImage(idle.canvas, -180, -340, 360, 380);
+  }
+  if (attack && motion.mix > 0) {
+    ctx.globalAlpha = base * motion.mix;
+    ctx.drawImage(attack.canvas, -180, -340, 360, 380);
+  }
+
+  const flash = u.alive ? Math.max(0, (u.anim.hit - 0.55) / 0.45) : 0;
+  if (flash > 0) {
+    if (motion.mix < 1) {
+      ctx.globalAlpha = base * 0.75 * flash * (1 - motion.mix);
+      ctx.drawImage(idle.flash, -180, -340, 360, 380);
+    }
+    if (attack && motion.mix > 0) {
+      ctx.globalAlpha = base * 0.75 * flash * motion.mix;
+      ctx.drawImage(attack.flash, -180, -340, 360, 380);
+    }
+  }
+
+  if (motion.cast > 0) {
+    const cx = 0.15 * motion.height;
+    const cy = -0.62 * motion.height;
+    const radius = 0.45 * motion.height;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = base;
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+    glow.addColorStop(0, withAlpha(motion.glow, 0.55 * motion.cast));
+    glow.addColorStop(1, withAlpha(motion.glow, 0));
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (motion.mix < 1) {
+      ctx.globalAlpha = base * 0.22 * motion.cast * (1 - motion.mix);
+      ctx.drawImage(idle.canvas, -180, -340, 360, 380);
+    }
+    if (attack && motion.mix > 0) {
+      ctx.globalAlpha = base * 0.22 * motion.cast * motion.mix;
+      ctx.drawImage(attack.canvas, -180, -340, 360, 380);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = base;
+  }
+
+  ctx.restore();
+  return true;
 }
 
 export function drawFinishedUnit(ctx: CanvasRenderingContext2D, u: Unit, time: number, light: UnitLight): void {
@@ -214,13 +409,21 @@ export function drawFinishedUnit(ctx: CanvasRenderingContext2D, u: Unit, time: n
   const m = ctx.getTransform();
   const k = Math.min(2, Math.hypot(m.a, m.b)) || 1;
   const painted = hasPaintedArt(u);
-  const frame = Math.floor(time * 30);
-  const key = [u.uid, frame, u.alive ? 1 : 0, painted ? 1 : 0].join('|');
 
   const w = Math.max(1, Math.ceil(360 * k));
   const h = Math.max(1, Math.ceil(380 * k));
   const sw = Math.max(1, Math.ceil(w / 4));
   const sh = Math.max(1, Math.ceil(h / 4));
+
+  /* Painted units bake their lit idle and attack poses once; the motion
+   * transform is all that changes per frame. */
+  if (painted) {
+    const motion = paintedMotion(u, time);
+    if (motion && drawFinishedPose(ctx, u, time, light, motion, k, w, h, sw, sh)) return;
+  }
+
+  const frame = Math.floor(time * 30);
+  const key = [u.uid, frame, u.alive ? 1 : 0, painted ? 1 : 0].join('|');
 
   let entry = cache.get(u.uid);
   if (!entry || entry.canvas.width !== w || entry.canvas.height !== h) {

@@ -129,6 +129,15 @@ async function main() {
       return s ? { x: s.x, y: s.y, age: s.age } : null;
     });
     const ultCharge = () => page.evaluate(() => window.__emberfall?.battle?.hero?.ultCharge ?? -1);
+    // Keep battles from ending during the speed checks: a win would advance the save and the
+    // "Speed persists" reload would open the path screen instead of a battle.
+    const makeImmortal = () => page.evaluate(() => {
+      const b = window.__emberfall.battle;
+      for (const unit of [b.hero, ...b.allies, ...b.enemies]) {
+        unit.stats.maxHp = 1e9;
+        unit.hp = 1e9;
+      }
+    });
 
     // Start a Warden battle. A pointer click supplies the gesture Chromium's autoplay policy wants.
     await page.goto(`${base}?debug=1`, { waitUntil: 'load' });
@@ -136,6 +145,7 @@ async function main() {
     await page.click('[data-choose="warden"]');
     await page.waitForTimeout(1200);
     assert(await page.evaluate(() => !!window.__emberfall), '__emberfall debug hook is missing');
+    await makeImmortal();
 
     const checks = [
       ['Speed cycles', async () => {
@@ -155,6 +165,7 @@ async function main() {
         await page.click('[data-nav="map"]');
         await page.locator('.btn[data-battle]').first().click();
         await page.waitForTimeout(1200);
+        await makeImmortal();
         const label = await text('#speed-btn');
         assert(label === '3×', `after reload the speed button read ${label}`);
         await page.click('#speed-btn');

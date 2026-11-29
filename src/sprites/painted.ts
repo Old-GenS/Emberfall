@@ -134,17 +134,57 @@ function drawFrame(ctx: CanvasRenderingContext2D, id: string, height: number, at
   }
 }
 
-/** `#rgb` / `#rrggbb` with an explicit alpha, for the glow gradient stops. */
-function withAlpha(colour: string, alpha: number): string {
-  const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(colour.trim());
-  if (!match) return colour;
-  let hex = match[1];
-  if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
-  const n = parseInt(hex, 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+export interface PaintedMotion {
+  tx: number;
+  ty: number;
+  rot: number;
+  sx: number;
+  sy: number;
+  mix: number;
+  cast: number;
+  height: number;
+  glow: string;
 }
 
-export function drawPainted(ctx: CanvasRenderingContext2D, u: Unit, time: number): boolean {
+export function hasAttackArt(u: Unit): boolean {
+  const id = artIdFor(u);
+  return id !== null && registered.has(`${id}-attack`);
+}
+
+/** The rigid motion `drawPainted` applies this frame, or null when it cannot draw. */
+export function paintedMotion(u: Unit, time: number): PaintedMotion | null {
+  const id = artIdFor(u);
+  if (!id) return null;
+
+  requestArt(id);
+  requestArt(`${id}-attack`);
+
+  const idle = registered.get(id);
+  const height = PAINTED_HEIGHT[id];
+  if (!idle || height === undefined) return null;
+
+  const attack = u.anim.attack;
+  const cast = u.anim.cast;
+  const uid = u.uid;
+  const b = Math.sin(time * 2.2 + uid * 1.3);
+  const attackArt = registered.get(`${id}-attack`);
+  const mix = attackArt ? Math.max(0, Math.min(1, (attack - 0.15) / 0.25)) : 0;
+
+  return {
+    tx: 12 * attack,
+    ty: (FLOATERS.has(id) ? -10 - 6 * Math.sin(time * 1.8 + uid) : 0) - 8 * cast,
+    rot: 0.012 * Math.sin(time * 1.3 + uid) + 0.17 * attack,
+    sx: (1 - 0.008 * b) * (1 + 0.06 * attack) * (1 + 0.04 * cast),
+    sy: (1 + 0.018 * b) * (1 - 0.04 * attack) * (1 + 0.04 * cast),
+    mix,
+    cast,
+    height,
+    glow: u.colors.glow,
+  };
+}
+
+/** Draw a single animation pose at rest, for baking into a finished canvas. */
+export function drawPaintedPose(ctx: CanvasRenderingContext2D, u: Unit, pose: 'idle' | 'attack'): boolean {
   const id = artIdFor(u);
   if (!id) return false;
 
@@ -155,40 +195,54 @@ export function drawPainted(ctx: CanvasRenderingContext2D, u: Unit, time: number
   const height = PAINTED_HEIGHT[id];
   if (!idle || height === undefined) return false;
 
+  const art = pose === 'attack' ? registered.get(`${id}-attack`) ?? idle : idle;
+  ctx.globalAlpha = 1;
+  drawOne(ctx, art, height);
+  return true;
+}
+
+/** `#rgb` / `#rrggbb` with an explicit alpha, for the glow gradient stops. */
+export function withAlpha(colour: string, alpha: number): string {
+  const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(colour.trim());
+  if (!match) return colour;
+  let hex = match[1];
+  if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+  const n = parseInt(hex, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+export function drawPainted(ctx: CanvasRenderingContext2D, u: Unit, time: number): boolean {
+  const motion = paintedMotion(u, time);
+  const id = artIdFor(u);
+  if (!motion || id === null) return false;
+
   const attack = u.anim.attack;
-  const cast = u.anim.cast;
-  const uid = u.uid;
-  const b = Math.sin(time * 2.2 + uid * 1.3);
 
   ctx.save();
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
 
-  if (FLOATERS.has(id)) ctx.translate(0, -10 - 6 * Math.sin(time * 1.8 + uid));
-  ctx.translate(12 * attack, -8 * cast);
-  ctx.rotate(0.012 * Math.sin(time * 1.3 + uid) + 0.17 * attack);
-  ctx.scale(
-    (1 - 0.008 * b) * (1 + 0.06 * attack) * (1 + 0.04 * cast),
-    (1 + 0.018 * b) * (1 - 0.04 * attack) * (1 + 0.04 * cast),
-  );
+  ctx.translate(motion.tx, motion.ty);
+  ctx.rotate(motion.rot);
+  ctx.scale(motion.sx, motion.sy);
 
-  drawFrame(ctx, id, height, attack, 1);
+  drawFrame(ctx, id, motion.height, attack, 1);
 
-  if (cast > 0) {
-    const cx = 0.15 * height;
-    const cy = -0.62 * height;
-    const radius = 0.45 * height;
+  if (motion.cast > 0) {
+    const cx = 0.15 * motion.height;
+    const cy = -0.62 * motion.height;
+    const radius = 0.45 * motion.height;
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = 1;
     const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-    glow.addColorStop(0, withAlpha(u.colors.glow, 0.55 * cast));
-    glow.addColorStop(1, withAlpha(u.colors.glow, 0));
+    glow.addColorStop(0, withAlpha(motion.glow, 0.55 * motion.cast));
+    glow.addColorStop(1, withAlpha(motion.glow, 0));
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.fill();
 
-    drawFrame(ctx, id, height, attack, 0.22 * cast);
+    drawFrame(ctx, id, motion.height, attack, 0.22 * motion.cast);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
   }
