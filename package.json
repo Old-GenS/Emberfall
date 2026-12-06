@@ -35,6 +35,6 @@
     "vite-plugin-pwa": "2.0.0"
   },
   "dependencies": {
-    "toneweft": "0.1.0"
+    "toneweft": "0.1.1"
   }
 }
