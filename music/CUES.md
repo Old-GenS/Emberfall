@@ -20,8 +20,8 @@ with `audio.playMusic(theme, intensity)`, and `intensity` (boss stages) fades th
 - The loop wraps cleanly to its first loop bar (listen with the audition page's **Seam** button).
 - A boss layer must change the energy, not add one quiet voice: extra drums, low brass or stabs, a
   louder line above the lead. The demo's single quiet boss line was too subtle.
-- Leave headroom for SFX; the music bus trim (`TONEWEFT_TRIM` in `src/audio.ts`) is set to the old
-  sequencer's loudness.
+- Leave headroom for SFX; `GameAudio`'s default music gain sits music about
+  2 LU under the combat sounds.
 - Each song passes `npx toneweft check music` and `npx toneweft balance music/<file>` with the boss
   layer on (the balance render plays every layer).
 
@@ -29,7 +29,7 @@ with `audio.playMusic(theme, intensity)`, and `intensity` (boss stages) fades th
 
 1. `menu` and `ashen` first (first thing a player hears; first boss layer). Listen in game, write notes, revise.
 2. Then `map`, `whisper`, `frost`, `sanctum`, `throne` in a darker, gothic version of the approved voice.
-3. Wire each into `THEME_SONGS` in `src/music.ts` as it lands.
+3. Wire each into `THEMES` in `src/music.ts` as it lands.
 4. Later: victory/defeat stingers.
 
 ## Tools
