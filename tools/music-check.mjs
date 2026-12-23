@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gatedLoudness } from './gated-loudness.mjs';
+import { gatedLoudness, kWeighting } from 'toneweft/tools/loudness';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -11,6 +11,7 @@ const CHROMIUM_CANDIDATES = [
   '/usr/lib64/chromium-browser/chromium-browser',
   '/usr/bin/chromium-browser',
   '/usr/bin/chromium',
+  '/opt/pw-browsers/chromium',
 ];
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -27,7 +28,9 @@ const MIME = {
   '.map': 'application/json; charset=utf-8',
 };
 
-const LEVEL_TARGET_LUFS = -38.5;
+// The level approved by ear. It read -38.5 on the meter used before Toneweft 0.10.0, which measured
+// bass too loud; the music itself did not change.
+const LEVEL_TARGET_LUFS = -39.5;
 
 const exists = (p) => {
   try {
@@ -102,24 +105,16 @@ async function measureRms(seconds) {
 
 // Runs in the page. Taps the music bus through BS.1770 K-weighting (high-shelf then high-pass),
 // captures the K-weighted stereo sum for the requested span, and returns gated LUFS.
-async function measureLufs({ seconds, src }) {
-  const gated = new Function('return ' + src)();
+async function measureLufs({ seconds, meter, filters }) {
+  const gated = new Function('return ' + meter)();
   const a = window.__emberfallAudio;
   const ctx = a.ctx;
-  const shelf = ctx.createBiquadFilter();
-  shelf.type = 'highshelf';
-  shelf.frequency.value = 1681.97;
-  shelf.gain.value = 4.0;
-  const highpass = ctx.createBiquadFilter();
-  highpass.type = 'highpass';
-  highpass.frequency.value = 38.13;
-  highpass.Q.value = 0.5;
+  const weighting = new Function('return ' + filters)()(ctx);
   const tap = ctx.createScriptProcessor(4096, 2, 1);
   const silent = ctx.createGain();
   silent.gain.value = 0;
-  a.musicBus.connect(shelf);
-  shelf.connect(highpass);
-  highpass.connect(tap);
+  a.musicBus.connect(weighting.input);
+  weighting.output.connect(tap);
   tap.connect(silent);
   silent.connect(ctx.destination);
   const chunks = [];
@@ -139,9 +134,9 @@ async function measureLufs({ seconds, src }) {
   } finally {
     done = true;
     tap.onaudioprocess = null;
-    a.musicBus.disconnect(shelf);
-    shelf.disconnect();
-    highpass.disconnect();
+    a.musicBus.disconnect(weighting.input);
+    weighting.input.disconnect();
+    weighting.output.disconnect();
     tap.disconnect();
     silent.disconnect();
   }
@@ -223,9 +218,9 @@ async function main() {
     await run('engine', async () => {
       const info = await toneweftPage.evaluate(() => {
         const a = window.__emberfallAudio;
-        return { toneweft: a.tw !== null };
+        return { toneweft: a.engine !== null };
       });
-      assert(info.toneweft, 'a.tw is null');
+      assert(info.toneweft, 'a.engine is null');
       return info;
     });
 
@@ -235,16 +230,16 @@ async function main() {
       const state = await toneweftPage.evaluate(() => {
         const a = window.__emberfallAudio;
         return {
-          playing: a.tw.playing,
-          loop: a.tw.loop,
+          playing: a.engine.playing,
+          loop: a.engine.loop,
           timer: a.timer,
         };
       });
       const rms = await toneweftPage.evaluate(measureRms, 1);
-      assert(state.playing === true, 'a.tw.playing is not true');
-      assert(state.loop !== null, 'a.tw.loop is null');
-      assert(state.loop.fromBar === 1, `a.tw.loop.fromBar was ${state.loop.fromBar}`);
-      assert(state.loop.toBar === 48, `a.tw.loop.toBar was ${state.loop.toBar}`);
+      assert(state.playing === true, 'a.engine.playing is not true');
+      assert(state.loop !== null, 'a.engine.loop is null');
+      assert(state.loop.fromBar === 1, `a.engine.loop.fromBar was ${state.loop.fromBar}`);
+      assert(state.loop.toBar === 48, `a.engine.loop.toBar was ${state.loop.toBar}`);
       assert(rms > 0.001, `RMS over 1 s was ${rms}`);
       return { playing: state.playing, loop: state.loop, rms, timer: state.timer };
     });
@@ -255,16 +250,16 @@ async function main() {
       const state = await toneweftPage.evaluate(() => {
         const a = window.__emberfallAudio;
         return {
-          theme: a.twTheme,
-          playing: a.tw.playing,
-          loop: a.tw.loop,
+          theme: a.theme,
+          playing: a.engine.playing,
+          loop: a.engine.loop,
         };
       });
       const rms = await toneweftPage.evaluate(measureRms, 1);
-      assert(state.theme === 'menu', `a.twTheme was ${String(state.theme)}`);
-      assert(state.playing === true, 'a.tw.playing is not true');
-      assert(state.loop.fromBar === 5, `a.tw.loop.fromBar was ${state.loop.fromBar}`);
-      assert(state.loop.toBar === 32, `a.tw.loop.toBar was ${state.loop.toBar}`);
+      assert(state.theme === 'menu', `a.theme was ${String(state.theme)}`);
+      assert(state.playing === true, 'a.engine.playing is not true');
+      assert(state.loop.fromBar === 5, `a.engine.loop.fromBar was ${state.loop.fromBar}`);
+      assert(state.loop.toBar === 32, `a.engine.loop.toBar was ${state.loop.toBar}`);
       assert(rms > 0.001, `RMS over 1 s was ${rms}`);
       return { theme: state.theme, playing: state.playing, loop: state.loop, rms };
     });
@@ -272,10 +267,10 @@ async function main() {
     await run('boss', async () => {
       await toneweftPage.evaluate(() => window.__emberfallAudio.playMusic('ashen', true));
       await toneweftPage.waitForTimeout(2000);
-      const on = await toneweftPage.evaluate(() => window.__emberfallAudio.tw.getLayerVolume('boss'));
+      const on = await toneweftPage.evaluate(() => window.__emberfallAudio.engine.getLayerVolume('boss'));
       await toneweftPage.evaluate(() => window.__emberfallAudio.playMusic('ashen', false));
       await toneweftPage.waitForTimeout(2000);
-      const off = await toneweftPage.evaluate(() => window.__emberfallAudio.tw.getLayerVolume('boss'));
+      const off = await toneweftPage.evaluate(() => window.__emberfallAudio.engine.getLayerVolume('boss'));
       assert(on === 1, `boss layer volume was ${on}`);
       assert(off === 0, `boss layer volume was ${off}`);
       return { bossOn: on, bossOff: off };
@@ -286,10 +281,10 @@ async function main() {
       await toneweftPage.waitForTimeout(1000);
       const state = await toneweftPage.evaluate(() => {
         const a = window.__emberfallAudio;
-        return { theme: a.twTheme, playing: a.tw.playing };
+        return { theme: a.theme, playing: a.engine.playing };
       });
-      assert(state.theme === 'map', `a.twTheme was ${String(state.theme)}`);
-      assert(state.playing === true, 'a.tw.playing is not true');
+      assert(state.theme === 'map', `a.theme was ${String(state.theme)}`);
+      assert(state.playing === true, 'a.engine.playing is not true');
       return state;
     });
 
@@ -305,8 +300,8 @@ async function main() {
     await run('stop', async () => {
       await toneweftPage.evaluate(() => window.__emberfallAudio.stopMusic());
       await toneweftPage.waitForTimeout(500);
-      const playing = await toneweftPage.evaluate(() => window.__emberfallAudio.tw.playing);
-      assert(playing === false, 'a.tw.playing is not false after stopMusic()');
+      const playing = await toneweftPage.evaluate(() => window.__emberfallAudio.engine.playing);
+      assert(playing === false, 'a.engine.playing is not false after stopMusic()');
       return { playing };
     });
 
@@ -326,9 +321,9 @@ async function main() {
           await new Promise((resolve) => setTimeout(resolve, 10));
         }
         a.sfxBus.disconnect(analyser);
-        return { sounds: a.fx ? a.fx.names.length : 0, peak: max };
+        return { sounds: a.player ? a.player.names.length : 0, peak: max };
       });
-      assert(state.sounds === 19, `a.fx has ${state.sounds} sounds`);
+      assert(state.sounds === 19, `a.player has ${state.sounds} sounds`);
       assert(state.peak > 0.01, `sfx bus peak after crit was ${state.peak}`);
       return state;
     });
@@ -347,7 +342,8 @@ async function main() {
         await toneweftPage.waitForTimeout(2500);
         const lufs = await toneweftPage.evaluate(measureLufs, {
           seconds: 20,
-          src: gatedLoudness.toString(),
+          meter: gatedLoudness.toString(),
+          filters: kWeighting.toString(),
         });
         levels[theme] = Math.round(lufs * 10) / 10;
         if (Math.abs(lufs - LEVEL_TARGET_LUFS) > 2) {

@@ -64,7 +64,7 @@ async function ensureAudio(): Promise<void> {
     await audio.init();
     const save = getSave();
     applyAudioLevels();
-    if (!audio['playing']) audio.playMusic(screen === 'map' || screen === 'reward' ? 'map' : screen === 'battle' ? themeForBattle() : 'menu');
+    if (!audio.musicWanted) audio.playMusic(screen === 'map' || screen === 'reward' ? 'map' : screen === 'battle' ? themeForBattle() : 'menu');
   } catch { /* audio is optional */ }
 }
 

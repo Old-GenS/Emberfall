@@ -7,6 +7,11 @@ Music comes from `music/*.song` via the Toneweft engine; there is no other music
 `npm run check:music` after audio changes. Do not edit `node_modules/toneweft`; it comes from npm at an exact
 version in `package.json`; upgrade with `npm install --save-exact toneweft@<version>`.
 
+The mixer (buses, themes, boss layer, reverb, volumes) is Toneweft's `GameAudio`, shared with EmberSwarm;
+this repo only holds its songs, sounds and levels. Never copy audio code between the games or from
+Toneweft: if the mixer lacks something, add it there. `npm test` runs `toneweft copies`, which fails
+on pasted code.
+
 Sound effects are the named sounds in `sfx/emberfall.sfx`, played by Toneweft's `Sfx` on
 `sfxBus` with a send to the game reverb; `audio.sfx(name)` ignores unknown names, so add a sound
 there before calling it. Check with `npx toneweft check sfx` and

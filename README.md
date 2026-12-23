@@ -73,7 +73,7 @@ src/
   data.ts       classes, abilities, boons, enemies, realms
   balance.ts    every tunable number (scaling, XP, ultimate charge, Rally, enrage)
   art.ts        procedural canvas art, SVG portraits/emblems
-  audio.ts      audio buses, Toneweft music engine and sound effects
+  audio.ts      Toneweft's game mixer with this game's songs and sounds
   music.ts      theme → song text and loop ranges
   state.ts      save data, XP/levels, boon rolls
   ui.ts         screen templates and icon set
